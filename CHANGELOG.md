@@ -7,6 +7,10 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Pages:** the project site uses the current shared theme (0.22.0).
+
 ### Fixed
 
 - **npm:** with `binary` or `CHARTLET_BIN`, `renderChart` and `inspectChart` report the CLI's own
