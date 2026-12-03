@@ -9,7 +9,7 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 
 ### Changed
 
-- **Pages:** the project site uses the current shared theme (0.22.0).
+- **Pages:** the project site uses the current shared theme (0.22.1).
 
 ### Fixed
 
