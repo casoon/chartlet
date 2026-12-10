@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # The site renders every chart with the chartlet CLI; the version comes from
       # rust-toolchain.toml.
