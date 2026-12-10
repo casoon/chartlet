@@ -9,6 +9,7 @@ export default defineConfig({
   integrations: [
     casoonPages({
       name: 'chartlet',
+      casoon: { path: '/webentwicklung/', label: 'Webentwicklung' },
       description:
         'Compiles a small JSON specification into a deterministic, accessible SVG or HTML chart or software diagram at build time.',
       tagline: 'Accessible SVG charts at build time',
