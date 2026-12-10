@@ -7,6 +7,10 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 
 ## [Unreleased]
 
+### Added
+
+- **Pages:** the start page is also in German, at [`/de/`](https://casoon.github.io/chartlet/de/); docs, showcase and changelog stay English.
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.27.0).

@@ -1,0 +1,550 @@
+---
+// The start page in English (/) and German (/de/). Both read the same renders, numbers and
+// markup; only the text differs. Docs, showcase and changelog stay English.
+import { readFile } from 'node:fs/promises';
+import {
+  AnchorGrid,
+  Badge,
+  Badges,
+  BuildOutput,
+  Button,
+  CallToAction,
+  CodeBlock,
+  Facts,
+  Faq,
+  Features,
+  Hero,
+  Install,
+  Integrations,
+  Quickstart,
+  ReleaseHighlights,
+} from '@casoon/pages-theme/components';
+import Base from '@casoon/pages-theme/layouts/Base.astro';
+import config from 'virtual:casoon-pages/config';
+import { parseChangelog } from '@casoon/pages-theme/lib/changelog';
+import { url } from '@casoon/pages-theme/url';
+// Animated SVGs built with castwright from site/captures/render*.terminal.yaml: real chartlet
+// runs captured by site/captures/capture.sh. The narrow scene has 50 columns for phones.
+import renderNarrowSvg from '../../captures/render-narrow.svg?url';
+import renderSvg from '../../captures/render.svg?url';
+import { exampleCount, render, spec } from '../showcase';
+
+interface Props {
+  lang: 'en' | 'de';
+}
+const { lang } = Astro.props;
+
+const alternates = [
+  { lang: 'en' as const, href: url() },
+  { lang: 'de' as const, href: url('de/') },
+];
+
+// Every chart on this page is rendered by chartlet during the build, from examples/.
+const hero = render(spec('energy-flow'), 'hero', 'svg');
+const heroMobile = render(spec('energy-flow'), 'hero-mobile', 'svg', undefined, 'mobile');
+const gallerySlugs = ['election-result', 'temperature-projection', 'service-dependencies'];
+const gallery = gallerySlugs.map((slug) => ({
+  slug,
+  html: render(spec(slug), `gallery-${slug}`, 'svg').html,
+}));
+const diagram = render(spec('release-flow'), 'build-output-diagram');
+
+// Skip "Unreleased": it has no version to show as "New in v…" yet.
+const latestRelease = config.changelog
+  ? parseChangelog(await readFile(config.changelog, 'utf8')).find(
+      (r) => r.version.toLowerCase() !== 'unreleased'
+    )
+  : undefined;
+
+const specJson = `{
+  "schemaVersion": 1,
+  "type": "bar",
+  "title": "Monthly revenue",
+  "data": [
+    { "label": "January", "value": 120 },
+    { "label": "February", "value": 180 },
+    { "label": "March", "value": 150 }
+  ]
+}`;
+
+const install = [
+  { label: 'npm', command: 'npm install @casoon/chartlet' },
+  { label: 'cargo', command: 'cargo install chartlet' },
+  { label: 'pip', command: 'pip install chartlet' },
+];
+const integrationTargets = {
+  astro: { icon: 'Ast', href: url('docs/guides/astro/') },
+  javascript: { icon: 'JS', href: url('docs/getting-started/installation/') },
+  markdown: { icon: 'MD', href: url('docs/guides/markdown/') },
+  python: { icon: 'Py', href: url('docs/guides/python/') },
+  rust: { icon: 'Rs', href: url('docs/reference/cli/') },
+  agents: { icon: 'MCP', href: url('docs/guides/ai-agents/') },
+};
+const heroSource = `<a class="inline" href="${url('showcase/energy-flow/')}">examples/energy-flow.json</a>`;
+const support = url('docs/reference/support/');
+
+const text = {
+  en: {
+    description: config.description,
+    title: 'Charts and diagrams, finished at build time.',
+    lead: 'Describe a chart in a small JSON file, and chartlet compiles it into plain SVG or an HTML figure with caption, source and data table. A chart ships no JavaScript, and the same specification gives the same bytes on every build.',
+    installLabel: undefined,
+    tryIt: 'Try it in the browser',
+    agent: 'Use it with an AI agent',
+    project: 'Add it to a project →',
+    noScript: '0 bytes of chart JavaScript',
+    heroCaption: `Rendered by chartlet during this build from ${heroSource}, with its phone variant on small screens.`,
+    pathsHeading: 'Three ways to a first result',
+    paths: [
+      {
+        label: 'Browser',
+        title: 'Try it in the playground',
+        body: 'Open an example, change a value or a step, and fix an error where the compiler points to it. The compiler runs as WebAssembly in your tab and uploads nothing.',
+      },
+      {
+        label: 'AI agent',
+        title: 'Let an assistant draft it',
+        body: 'The MCP server inspects your data, drafts a specification and has chartlet validate and render it, with the warnings left visible.',
+      },
+      {
+        label: 'Project',
+        title: 'Add it to a build',
+        body: 'cargo install chartlet for the CLI, npm install @casoon/chartlet for Astro, JavaScript and Markdown sites, or pip install chartlet for Python. Neither package needs Rust.',
+      },
+    ],
+    status: `<strong>Status:</strong> before 1.0, so a minor release may change the specification; flow, state and class diagrams are experimental. The <a href="${support}">support matrix</a> says what is verified and what is only designed.
+      <strong>"No browser JavaScript"</strong> means a chart: static SVG and HTML figures carry no script. The interactive module and the playground are optional JavaScript that a chart never loads.`,
+    cliHeading: 'Quiet when it works, exact when it does not',
+    cli: [
+      'A valid specification renders without a word. Invalid input is refused with a code and the path of the field, and the exit code tells CI. A compromise such as a canvas that is too small still renders, with a warning that says what to change.',
+      '<code>--strict</code> turns warnings into failures, and <code>--preview</code> shows every save on a local page.',
+    ],
+    warnings: 'Warnings and errors',
+    cliReference: 'CLI reference →',
+    terminalAlt:
+      "Terminal, real chartlet 0.21.0 runs. chartlet render energy-flow.json -o sankey.svg prints nothing, and ls lists sankey.svg. duplicate.json has the label January twice; chartlet render duplicate.json fails with 'chartlet: duplicate_label at /data/1/label: labels must be unique in a single-series chart', and echo $? prints 1. chartlet render narrow-flow.json renders with 'warning[canvas_too_small] at /width: the diagram needs 499 pixels here and was drawn that large; raise width to 499, shorten labels, or try the other orientation'.",
+    galleryHeading: 'From the showcase',
+    allExamples: `All ${exampleCount} examples →`,
+    galleryLabels: ['Parliament', 'Time series with bands', 'Network'],
+    facts: [
+      'bytes of chart JavaScript in the browser',
+      'examples, also the golden-file test inputs',
+      'minimum contrast of every series colour on white',
+      'types of chart and diagram, from one JSON schema',
+    ],
+    features: [
+      {
+        title: 'Accessible by default',
+        body: 'Every chart carries a title and a description generated from the data, and the HTML output always includes the complete data as a table.',
+      },
+      {
+        title: 'Deterministic and honest',
+        body: 'The same specification produces the same bytes, so charts can be reviewed, diffed and cached. Problems come with a code and a path instead of happening silently.',
+      },
+      {
+        title: 'Diagrams laid out for you',
+        body: 'Sequence, flow, state, architecture, class, tree, network, cycle, layer, plan, Venn, fishbone, kanban, story map, journey and value map diagrams come from what is connected or listed. chartlet places the boxes, routes the edges and keeps the main path straight.',
+      },
+    ],
+    integrationsHeading: 'Where it runs',
+    integrations: {
+      astro: ['Astro', '<Chart> component, build time'],
+      javascript: ['JavaScript', '@casoon/chartlet, WebAssembly'],
+      markdown: ['Markdown sites', 'remark, markdown-it, mdBook'],
+      python: ['Python', 'Jupyter, Sphinx, MkDocs'],
+      rust: ['Rust and CLI', 'crate and chartlet command'],
+      agents: ['AI agents', 'MCP server and skill'],
+    },
+    diagramCaption:
+      'Diagrams too: this flow chart is laid out by chartlet from steps and edges alone. Click a step, or pick one under Focus, to see its neighbourhood.',
+    quickstartLead:
+      'From a specification to a finished chart. The CLI, the Astro component, the JavaScript API, Markdown sites and Python are covered in the documentation.',
+    quickstart: [
+      'Install the CLI, the npm package for Astro, JavaScript and Markdown, or the Python package.',
+      'Describe the chart in a small JSON specification.',
+      'Render it with <code>chartlet render spec.json -o chart.svg</code> or the <code>&lt;Chart&gt;</code> component.',
+    ],
+    specLabel: 'Specification',
+    faq: [
+      {
+        q: 'What does chartlet take as input?',
+        a: 'A small, declarative JSON specification — the type of chart or diagram, the data, and optional styling. chartlet validates it against a public schema and compiles it to SVG or an HTML figure; it never runs in the browser.',
+      },
+      {
+        q: 'How is this different from a JavaScript charting library?',
+        a: 'There is no chart script to ship or hydrate. chartlet renders at build time to plain SVG or an HTML figure with a caption, a generated description and a data table, and the same specification always produces the same bytes.',
+      },
+      {
+        q: 'What chart and diagram types does it support?',
+        a: 'Dozens of chart types — bar, line, time series, scatter, box plot, Sankey, treemap, heatmap and more — plus diagrams (sequence, flow, state, architecture, class, tree, network, cycle, layers, floor plan, Venn, fishbone, kanban, story map, journey, value map) that chartlet lays out itself from what is connected.',
+      },
+      {
+        q: 'Can an AI agent generate charts with chartlet?',
+        a: 'Yes. The MCP server @casoon/chartlet-mcp lets an assistant inspect data or a request, draft a specification, and have chartlet validate and compile it — no model runs inside the server and your data is never altered.',
+      },
+      {
+        q: 'Is chartlet stable enough to build on?',
+        a: 'chartlet is before 1.0: a minor release may still change the specification, and flow, state and class diagrams are marked experimental. The support matrix in the documentation lists what is verified and what is only designed.',
+      },
+    ],
+    ctaTitle: 'Your first chart in a few minutes.',
+    ctaLabel: 'Read the quickstart',
+  },
+  de: {
+    description:
+      'Kompiliert eine kleine JSON-Spezifikation beim Build zu einem deterministischen SVG- oder HTML-Chart mit Beschreibung und Datentabelle oder zu einem Softwarediagramm.',
+    title: 'Charts und Diagramme, fertig gerendert beim Build.',
+    lead: 'Ein Chart wird in einer kleinen JSON-Datei beschrieben, und chartlet kompiliert ihn zu reinem SVG oder zu einer HTML-Figur mit Beschriftung, Quelle und Datentabelle. Ein Chart liefert kein JavaScript aus, und dieselbe Spezifikation ergibt bei jedem Build dieselben Bytes.',
+    installLabel: 'Installation',
+    tryIt: 'Im Browser ausprobieren',
+    agent: 'Mit einem KI-Agenten nutzen',
+    project: 'In ein Projekt einbinden (englisch) →',
+    noScript: '0 Byte Chart-JavaScript',
+    heroCaption: `Von chartlet während dieses Builds aus ${heroSource} gerendert, auf kleinen Bildschirmen in der Variante für Telefone.`,
+    pathsHeading: 'Drei Wege zum ersten Ergebnis',
+    paths: [
+      {
+        label: 'Browser',
+        title: 'Im Playground ausprobieren',
+        body: 'Ein Beispiel öffnen, einen Wert oder einen Schritt ändern und einen Fehler dort beheben, wo der Compiler auf ihn zeigt. Der Compiler läuft als WebAssembly im Tab und lädt nichts hoch.',
+      },
+      {
+        label: 'KI-Agent',
+        title: 'Einen Assistenten entwerfen lassen',
+        body: 'Der MCP-Server sieht sich die Daten an, entwirft eine Spezifikation und lässt chartlet sie prüfen und rendern; die Warnungen bleiben sichtbar.',
+      },
+      {
+        label: 'Projekt',
+        title: 'In einen Build einbinden',
+        body: 'cargo install chartlet für die CLI, npm install @casoon/chartlet für Astro, JavaScript und Markdown-Seiten oder pip install chartlet für Python. Keines der Pakete braucht Rust.',
+      },
+    ],
+    status: `<strong>Stand:</strong> vor 1.0, ein Minor-Release kann also die Spezifikation ändern; Fluss-, Zustands- und Klassendiagramme sind experimentell. Die <a href="${support}">Support-Matrix</a> (englisch) nennt, was geprüft und was nur entworfen ist.
+      <strong>„Kein Browser-JavaScript“</strong> bezieht sich auf den Chart: Statische SVG- und HTML-Figuren enthalten kein Skript. Das interaktive Modul und der Playground sind optionales JavaScript, das ein Chart nie lädt.`,
+    cliHeading: 'Still, wenn es klappt, genau, wenn nicht',
+    cli: [
+      'Eine gültige Spezifikation wird ohne Ausgabe gerendert. Ungültige Eingaben werden mit einem Code und dem Pfad des Felds abgelehnt, und der Exit-Code meldet es an die CI. Ein Kompromiss wie eine zu kleine Zeichenfläche wird trotzdem gerendert, mit einer Warnung, die sagt, was zu ändern ist.',
+      '<code>--strict</code> macht aus Warnungen Fehler, und <code>--preview</code> zeigt jedes Speichern auf einer lokalen Seite.',
+    ],
+    warnings: 'Warnungen und Fehler (englisch)',
+    cliReference: 'CLI-Referenz (englisch) →',
+    terminalAlt:
+      "Terminal mit echten Läufen von chartlet 0.21.0. chartlet render energy-flow.json -o sankey.svg gibt nichts aus, und ls listet sankey.svg. duplicate.json enthält das Label January zweimal; chartlet render duplicate.json scheitert mit 'chartlet: duplicate_label at /data/1/label: labels must be unique in a single-series chart', und echo $? gibt 1 aus. chartlet render narrow-flow.json rendert mit 'warning[canvas_too_small] at /width: the diagram needs 499 pixels here and was drawn that large; raise width to 499, shorten labels, or try the other orientation'.",
+    galleryHeading: 'Aus dem Showcase',
+    allExamples: `Alle ${exampleCount} Beispiele (englisch) →`,
+    galleryLabels: ['Parlament', 'Zeitreihe mit Bändern', 'Netzwerk'],
+    facts: [
+      'Byte Chart-JavaScript im Browser',
+      'Beispiele, zugleich die Eingaben der Golden-File-Tests',
+      'Mindestkontrast jeder Reihenfarbe auf Weiß',
+      'Arten von Charts und Diagrammen aus einem JSON-Schema',
+    ],
+    features: [
+      {
+        title: 'Titel, Beschreibung und Datentabelle',
+        body: 'Jeder Chart trägt einen Titel und eine aus den Daten erzeugte Beschreibung, und die HTML-Ausgabe enthält immer die vollständigen Daten als Tabelle.',
+      },
+      {
+        title: 'Deterministisch, Probleme benannt',
+        body: 'Dieselbe Spezifikation ergibt dieselben Bytes; Charts lassen sich also prüfen, vergleichen und cachen. Probleme kommen mit einem Code und einem Pfad, statt still zu passieren.',
+      },
+      {
+        title: 'Diagramme mit eigenem Layout',
+        body: 'Sequenz-, Fluss-, Zustands-, Architektur-, Klassen-, Baum-, Netzwerk-, Zyklus-, Schichten-, Grundriss-, Venn-, Fischgräten-, Kanban-, Story-Map-, Journey- und Value-Map-Diagramme entstehen aus dem, was verbunden oder aufgelistet ist. chartlet setzt die Kästen, führt die Kanten und hält den Hauptpfad gerade.',
+      },
+    ],
+    integrationsHeading: 'Wo es läuft',
+    integrations: {
+      astro: ['Astro', '<Chart>-Komponente, beim Build'],
+      javascript: ['JavaScript', '@casoon/chartlet, WebAssembly'],
+      markdown: ['Markdown-Seiten', 'remark, markdown-it, mdBook'],
+      python: ['Python', 'Jupyter, Sphinx, MkDocs'],
+      rust: ['Rust und CLI', 'Crate und chartlet-Befehl'],
+      agents: ['KI-Agenten', 'MCP-Server und Skill'],
+    },
+    diagramCaption:
+      'Auch Diagramme: Dieses Flussdiagramm legt chartlet allein aus Schritten und Kanten an. Ein Klick auf einen Schritt oder die Auswahl unter Focus zeigt seine Nachbarschaft.',
+    quickstartLead:
+      'Von der Spezifikation zum fertigen Chart. Die CLI, die Astro-Komponente, die JavaScript-API, Markdown-Seiten und Python beschreibt die Dokumentation (englisch).',
+    quickstart: [
+      'Die CLI installieren, das npm-Paket für Astro, JavaScript und Markdown oder das Python-Paket.',
+      'Den Chart in einer kleinen JSON-Spezifikation beschreiben.',
+      'Mit <code>chartlet render spec.json -o chart.svg</code> oder der Komponente <code>&lt;Chart&gt;</code> rendern.',
+    ],
+    specLabel: 'Spezifikation',
+    faq: [
+      {
+        q: 'Was nimmt chartlet als Eingabe?',
+        a: 'Eine kleine, deklarative JSON-Spezifikation: die Art des Charts oder Diagramms, die Daten und optionale Gestaltung. chartlet prüft sie gegen ein öffentliches Schema und kompiliert sie zu SVG oder einer HTML-Figur; im Browser läuft es nie.',
+      },
+      {
+        q: 'Worin unterscheidet sich das von einer JavaScript-Chart-Bibliothek?',
+        a: 'Es gibt kein Chart-Skript, das ausgeliefert oder hydriert werden muss. chartlet rendert beim Build reines SVG oder eine HTML-Figur mit Beschriftung, erzeugter Beschreibung und Datentabelle, und dieselbe Spezifikation ergibt immer dieselben Bytes.',
+      },
+      {
+        q: 'Welche Chart- und Diagrammtypen gibt es?',
+        a: 'Dutzende Charttypen – Balken, Linie, Zeitreihe, Streudiagramm, Boxplot, Sankey, Treemap, Heatmap und mehr – dazu Diagramme (Sequenz, Fluss, Zustand, Architektur, Klasse, Baum, Netzwerk, Zyklus, Schichten, Grundriss, Venn, Fischgräte, Kanban, Story Map, Journey, Value Map), die chartlet selbst aus den Verbindungen anordnet.',
+      },
+      {
+        q: 'Kann ein KI-Agent mit chartlet Charts erzeugen?',
+        a: 'Ja. Mit dem MCP-Server @casoon/chartlet-mcp sieht sich ein Assistent Daten oder eine Anfrage an, entwirft eine Spezifikation und lässt chartlet sie prüfen und kompilieren. Im Server läuft kein Modell, und die Daten werden nicht verändert.',
+      },
+      {
+        q: 'Ist chartlet stabil genug, um darauf aufzubauen?',
+        a: 'chartlet steht vor 1.0: Ein Minor-Release kann die Spezifikation noch ändern, und Fluss-, Zustands- und Klassendiagramme sind als experimentell markiert. Die Support-Matrix in der Dokumentation nennt, was geprüft und was nur entworfen ist.',
+      },
+    ],
+    ctaTitle: 'Der erste Chart in wenigen Minuten.',
+    ctaLabel: 'Zum Quickstart (englisch)',
+  },
+}[lang];
+
+const facts = ['0', String(exampleCount), '4.5:1', '38'];
+const paths = [url('playground/'), url('docs/guides/ai-agents/'), url('docs/getting-started/installation/')];
+---
+
+<Base lang={lang} alternates={alternates} description={text.description}>
+  <Hero title={text.title} lead={text.lead}>
+    <Install commands={install} label={text.installLabel} />
+    <div class="start-links">
+      <Button href={url('playground/')}>{text.tryIt}</Button>
+      <Button href={url('docs/guides/ai-agents/')} variant="secondary">{text.agent}</Button>
+      <Button href={url('docs/getting-started/installation/')} variant="quiet">{text.project}</Button>
+    </div>
+    <Badges>
+      <Badge>MIT</Badge>
+      <Badge>v{config.version}</Badge>
+      <Badge tone="accent">{text.noScript}</Badge>
+    </Badges>
+    <figure slot="output" class="hero-chart">
+      <div class="wide" set:html={hero.html} />
+      <div class="narrow" set:html={heroMobile.html} />
+      <figcaption set:html={text.heroCaption} />
+    </figure>
+  </Hero>
+
+  <section class="paths" aria-labelledby="paths-heading">
+    <h2 id="paths-heading" class="cp-label">{text.pathsHeading}</h2>
+    <AnchorGrid items={text.paths.map((path, i) => ({ ...path, href: paths[i] }))} />
+    <p class="status-note" set:html={text.status} />
+  </section>
+
+  <section class="cli" aria-labelledby="cli-heading">
+    <div class="cli-text">
+      <h2 id="cli-heading">{text.cliHeading}</h2>
+      {text.cli.map((paragraph) => <p set:html={paragraph} />)}
+      <div class="links">
+        <Button href={url('docs/guides/warnings-and-errors/')} variant="secondary">{text.warnings}</Button>
+        <Button href={url('docs/reference/cli/')} variant="quiet">{text.cliReference}</Button>
+      </div>
+    </div>
+    <picture>
+      <source media="(max-width: 640px)" srcset={renderNarrowSvg} width="444" height="332" />
+      <img
+        class="terminal-demo"
+        src={renderSvg}
+        width="561.6"
+        height="350"
+        loading="lazy"
+        alt={text.terminalAlt}
+      />
+    </picture>
+  </section>
+
+  <section class="gallery" aria-labelledby="gallery-heading">
+    <div class="head">
+      <h2 id="gallery-heading" class="cp-label">{text.galleryHeading}</h2>
+      <a href={url('showcase/')}>{text.allExamples}</a>
+    </div>
+    <div class="grid">
+      {
+        gallery.map((item, i) => (
+          <a class="card" href={url(`showcase/${item.slug}/`)}>
+            <div set:html={item.html} />
+            <span>{text.galleryLabels[i]}</span>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+
+  <Facts items={facts.map((value, i) => ({ value, label: text.facts[i] }))} />
+
+  <Features items={text.features} />
+
+  <Integrations
+    heading={text.integrationsHeading}
+    items={Object.entries(integrationTargets).map(([key, target]) => {
+      const [name, category] = text.integrations[key as keyof typeof integrationTargets];
+      return { name, category, ...target };
+    })}
+  />
+
+  <BuildOutput caption={text.diagramCaption} file="examples/release-flow.json">
+    <Fragment set:html={diagram.html} />
+  </BuildOutput>
+
+  <Quickstart lead={text.quickstartLead} steps={text.quickstart}>
+    <CodeBlock code={specJson} lang="json" title="spec.json" label={text.specLabel} />
+  </Quickstart>
+
+  {latestRelease && <ReleaseHighlights release={latestRelease} />}
+
+  <Faq items={text.faq} />
+
+  <CallToAction
+    title={text.ctaTitle}
+    href={url('docs/getting-started/quickstart/')}
+    label={text.ctaLabel}
+  />
+</Base>
+
+<style>
+  .start-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0;
+  }
+  .paths {
+    max-width: var(--max);
+    margin: 0 auto;
+    padding: 0 24px 72px;
+  }
+  .status-note {
+    margin: 0;
+    font-size: 15px;
+  }
+  .status-note {
+    margin-top: 24px;
+    color: var(--muted);
+  }
+  .status-note :global(a),
+  :global(.release-highlights li a) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .hero-chart {
+    margin: 0;
+  }
+  .hero-chart .narrow {
+    display: none;
+  }
+  @media (max-width: 640px) {
+    .hero-chart .wide {
+      display: none;
+    }
+    .hero-chart .narrow {
+      display: block;
+    }
+  }
+  .hero-chart figcaption {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .hero-chart figcaption :global(.inline) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .cli,
+  .gallery {
+    max-width: var(--max);
+    margin: 0 auto;
+    padding: 0 24px 88px;
+  }
+  .cli {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 48px;
+    align-items: center;
+  }
+  @media (max-width: 900px) {
+    .cli {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+  }
+  .cli h2 {
+    margin: 0 0 14px;
+    line-height: 1.2;
+    color: var(--heading);
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .cli p {
+    margin: 0 0 16px;
+    font-size: 15.5px;
+  }
+  .cli :global(code) {
+    white-space: nowrap;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  /* Never scale the SVG beyond a readable terminal size. */
+  .terminal-demo {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    margin: 0 auto;
+  }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .head h2 {
+    margin: 0;
+  }
+  .head a {
+    font-size: 14px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+  @media (max-width: 860px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+  /* Equal surfaces in a row, whatever the height of each chart. */
+  .card > div {
+    display: flex;
+    flex: 1;
+  }
+  .card > div > :global(.cl-surface) {
+    display: flex;
+    flex: 1;
+    align-items: center;
+  }
+  .card :global(.cl-surface svg) {
+    width: 100%;
+    height: auto;
+  }
+  .card span {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .card:hover span {
+    color: var(--heading);
+  }
+</style>
