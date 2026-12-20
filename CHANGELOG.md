@@ -13,7 +13,7 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 
 ### Changed
 
-- **Pages:** the project site uses the current shared theme (0.30.2).
+- **Pages:** the project site uses the current shared theme (0.30.4).
 - **Pages:** the footer links the matching CASOON service page.
 
 ### Fixed
