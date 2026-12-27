@@ -255,6 +255,11 @@ test("explains every data layer of time charts, ohlc, stripes, calendar and rang
     ["Energy", "Industry", "Transport", "Buildings"],
   );
 
+  const panels = explainSpec(example("framework-benchmarks"));
+  const { panes, categories } = example("framework-benchmarks");
+  assert.deepEqual(panels.series.map(({ pane }) => pane), panes.map(({ title }) => title));
+  assert.deepEqual(panels.series[0].first, { value: panes[0].values[0], at: categories[0] });
+
   assert.equal(explainSpec({ ...bar, type: "pie" }).error.path, "/type");
 });
 

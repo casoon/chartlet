@@ -62,6 +62,12 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **npm:** `--strict --advice`, and `strict` with `advice` in `renderChartDetailed`, report the help
   for the warnings they reject.
 - **npm:** `chartlet stylesheet | head` ends quietly instead of with an `EPIPE` error.
+- **MCP:** `chartlet_theme_from_brand` measures the contrast of the color it writes, not of the
+  unrounded one, which could fall just below the ratio the receipt named.
+- **MCP:** `chartlet_inspect_data` reads months such as `2026-01` as times, and a number too large to
+  hold no longer fails the call.
+- **MCP:** `chartlet_explain` returns the facts of every panel of small multiples of bars.
+- **Schema:** the patterns are valid with the `u` flag, so that strict validators compile both schemas.
 
 ### Security
 

@@ -38,6 +38,25 @@ test("a brand becomes a light and a dark theme that pass every measured pair", (
   assert.equal(files.light.tokens["role-blue"], "#1c7ed6", "the link color is the blue role");
 });
 
+test("the contrast is measured on the rounded color that the file holds", () => {
+  const { files, receipt } = themeFromBrand({ paper: "#ffffff", ink: "#111111", accent: "#bba540" });
+  assertMeasuredPairs(files.light.tokens);
+  assertMeasuredPairs(files.dark.tokens);
+  assert.ok(receipt.roles.every(({ ratio, pair }) => !/marks 3:1/.test(pair ?? "") || ratio === undefined || ratio >= MARK));
+});
+
+test("the patterns of the schemas are regular expressions with the u flag, as JSON Schema asks", () => {
+  for (const name of ["chartlet", "chartlet-theme"]) {
+    const text = readFileSync(new URL(`../../../schema/${name}.schema.json`, import.meta.url), "utf8");
+    JSON.parse(text, (key, value) => {
+      if (key === "pattern" && typeof value === "string") {
+        assert.doesNotThrow(() => new RegExp(value, "u"), `${name}: ${value.slice(0, 60)}`);
+      }
+      return value;
+    });
+  }
+});
+
 test("the files are valid against the theme schema", () => {
   const { files } = themeFromBrand(brand);
   for (const file of [files.light, files.dark]) {

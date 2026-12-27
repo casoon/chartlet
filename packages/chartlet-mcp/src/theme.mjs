@@ -101,8 +101,12 @@ export function contrast(a, b) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** @param {Rgb} from @param {Rgb} to @param {number} t @returns {Rgb} */
-const mix = (from, to, t) => /** @type {Rgb} */ (from.map((part, index) => part + (to[index] - part) * t));
+/**
+ * Whole channels, so that a contrast is measured on the color the file will hold.
+ *
+ * @param {Rgb} from @param {Rgb} to @param {number} t @returns {Rgb}
+ */
+const mix = (from, to, t) => /** @type {Rgb} */ (from.map((part, index) => Math.round(part + (to[index] - part) * t)));
 
 const WHITE = /** @type {Rgb} */ ([255, 255, 255]);
 const BLACK = /** @type {Rgb} */ ([0, 0, 0]);

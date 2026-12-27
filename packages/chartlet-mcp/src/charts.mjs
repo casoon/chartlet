@@ -299,8 +299,16 @@ function seriesFacts(spec) {
         name,
         ...facts(values.map((/** @type {unknown} */ value, /** @type {number} */ index) => ({ value, at: spec.categories[index] }))),
       }));
-    case "time":
     case "multiples":
+      if (Array.isArray(spec.categories) && spec.categories.length > 0) {
+        return spec.panes.map((/** @type {any} */ { title, values }) => ({
+          pane: title,
+          name: null,
+          ...facts(values.map((/** @type {unknown} */ value, /** @type {number} */ index) => ({ value, at: spec.categories[index] }))),
+        }));
+      }
+    // falls through: the panels hold layers, like the panes of a time chart
+    case "time":
       return (spec.panes ?? []).flatMap((/** @type {any} */ pane, /** @type {number} */ index) =>
         (pane.layers ?? []).flatMap((/** @type {any} */ layer) => layerFacts(pane, index, layer)),
       );

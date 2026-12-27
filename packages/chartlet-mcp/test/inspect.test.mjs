@@ -44,6 +44,22 @@ test("does not read locale numbers, invalid dates or mixed columns as numbers or
   assert.equal(column(summary, "mixed").type, "string");
 });
 
+test("reads months as times and a number too large to hold as text", () => {
+  const summary = inspectData({ csv: "month,v,huge\n2026-01,1,1e999\n2026-02,2,1\n" });
+  assert.deepEqual(column(summary, "month"), {
+    name: "month",
+    type: "date-time",
+    missing: 0,
+    timeFormat: "month",
+    first: "2026-01",
+    last: "2026-02",
+    monotonic: "increasing",
+  });
+  assert.equal(column(summary, "huge").type, "string");
+  assert.equal(types(summary)[0], "time/line");
+  assert.equal(column(inspectData({ csv: "m\n2026-13\n" }), "m").type, "string");
+});
+
 test("reads rows with typed values and absent keys as missing", () => {
   const summary = inspectData({ rows: [{ a: 1, b: null }, { a: 2.5 }, { b: "x", c: true }] });
   assert.deepEqual(
