@@ -63,7 +63,7 @@ is derived from the features used; it has not been run against every listed vers
 
 The compiler is fetched once when the page opens and not on any other page of the site. Its size is
 the size of `chartlet.wasm` of the release, shown on the page, with the gzip size reported by
-`npm run build:wasm` (budget 720 kB gzipped). A render that takes longer than 8 seconds is stopped
+`npm run build:wasm` (budget 1,000 kB gzipped). A render that takes longer than 8 seconds is stopped
 and the compiler restarts, so an expensive specification cannot freeze the page; a render that traps
 leaves the next one with a fresh instance.
 

@@ -138,7 +138,8 @@ not been verified. A skill and a server are independent: either works without th
   (`paper`, `ink`, `muted`, `accent`, `link`) into a light and a dark [theme file](../customize/),
   and a receipt: each role with the value given and the value written, every adjustment with its
   contrast pair and ratios (text 4.5:1, marks 3:1), and the derived dark values marked as such.
-  Fonts are recorded in the receipt and not written: chartlet has no font setting yet. With
+  Fonts are recorded in the receipt and not written, because a theme file holds colors only; the
+  specification names them in [`typography`](../customize/#typography). With
   `write` the files go to `chartlet.theme.json` and `chartlet.theme.dark.json` below
   `CHARTLET_MCP_ROOT`, and are never replaced without `overwrite`. The server fetches nothing.
 - `chartlet_chart_starter` returns a valid starting specification and notes for the charts that

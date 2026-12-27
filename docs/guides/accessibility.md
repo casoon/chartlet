@@ -15,6 +15,11 @@ order: 4
 - Series colours stay distinguishable for the common forms of colour-vision deficiency and have at
   least 4.5:1 contrast against white — and against the dark theme's background, where the lowest
   series colour reaches 7.65:1. The legend lists series in the same order as the bars.
+- In forced colors, such as the contrast themes of Windows, a chart in the page draws text and
+  outlines in the system's text color on its background color and mixes the series colors with the
+  text color, so that they stay apart. This goes before themes, tokens and the page's own CSS. The
+  scales of heatmaps, calendars and warming stripes keep their colors. A chart in an `<img>` may
+  keep its normal colors, depending on the browser; put it into the page where this matters.
 - The figure follows the display-mode convention for visualisations: it carries
   `data-viz="chart"`, and its data table is the text layer, marked `data-viz-text`. A page that
   switches visuals off can hide the graphic and keep the table. A host that wraps the SVG profile

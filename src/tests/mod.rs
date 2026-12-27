@@ -7,6 +7,7 @@ mod diagrams;
 mod distributions;
 mod emphasis;
 mod fishbone;
+mod forced_colors;
 mod funnel;
 mod heatmap;
 mod limits;

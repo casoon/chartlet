@@ -49,37 +49,47 @@ deterministically, runs the executable, and prints the table; the checked-in num
 machine named above the table. WebAssembly and MCP figures need `npm run build:wasm` first; the
 script says so when they are missing instead of guessing.
 
-Measured with `node scripts/bench.mjs --runs 15` on Apple M4 Pro (14 cores), 48 GB, darwin 27.2.0, Node v24.22.1, chartlet 0.21.0 (release build).
+Measured with `node scripts/bench.mjs --runs 15` on Apple M4 Pro (14 cores), 48 GB, darwin 27.3.0, Node v24.22.1, chartlet 0.28.0 (release build).
 
 | Workload | Input | Cold start | Warm (median of 15) | Worst | Peak memory | Output | Output gzip | Warnings |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| small editorial bar chart | 0.4 kB | 5 ms | 4 ms | 4 ms | 4.2 MB | 4.3 kB | 1.2 kB | none |
-| dense time series, 6 x 2000 points | 441.2 kB | 25 ms | 26 ms | 27 ms | 10.0 MB | 455.3 kB | 119.0 kB | dense_chart |
-| multi-view architecture, all views | 2.7 kB | 6 ms | 5 ms | 6 ms | 6.4 MB | 61.7 kB | 8.1 kB | none |
-| architecture, 4 nested levels, 40 components (#6) | 5.1 kB | 312 ms | 305 ms | 314 ms | 6.2 MB | 61.9 kB | 8.0 kB | diagram_over_budget, group_overlap, canvas_too_small |
-| flow, 40 steps in 8 groups (#6) | 2.8 kB | 7 ms | 6 ms | 8 ms | 5.6 MB | 37.8 kB | 4.6 kB | diagram_over_budget, canvas_too_small |
-| long German labels, 16 categories | 2.0 kB | 4 ms | 4 ms | 4 ms | 4.4 MB | 11.2 kB | 1.8 kB | text_truncated |
-| escaped text everywhere | 1.8 kB | 4 ms | 4 ms | 4 ms | 4.4 MB | 10.6 kB | 1.5 kB | text_truncated |
+| small editorial bar chart | 0.4 kB | 8 ms | 5 ms | 7 ms | 4.2 MB | 4.6 kB | 1.3 kB | none |
+| dense time series, 6 x 2000 points | 441.2 kB | 31 ms | 30 ms | 33 ms | 11.2 MB | 457.6 kB | 119.3 kB | dense_chart |
+| multi-view architecture, all views | 2.7 kB | 7 ms | 6 ms | 7 ms | 6.7 MB | 62.9 kB | 8.4 kB | label_overlap, canvas_too_small |
+| architecture, 4 nested levels, 40 components (#6) | 5.1 kB | 299 ms | 300 ms | 312 ms | 6.6 MB | 68.1 kB | 9.6 kB | diagram_over_budget, group_overlap, canvas_too_small |
+| flow, 40 steps in 8 groups (#6) | 2.8 kB | 7 ms | 7 ms | 8 ms | 5.9 MB | 39.0 kB | 4.9 kB | diagram_over_budget, canvas_too_small |
+| long German labels, 16 categories | 2.0 kB | 5 ms | 4 ms | 5 ms | 4.5 MB | 11.6 kB | 1.9 kB | text_truncated |
+| escaped text everywhere | 1.8 kB | 4 ms | 4 ms | 5 ms | 4.4 MB | 10.9 kB | 1.6 kB | text_truncated |
 
 Times include starting the process (cold start is the first run after the file was written; a warm run is the median of the following ones), so they bound the CLI from above.
 
-WebAssembly and MCP figures: not measured, `packages/chartlet/src/chartlet.wasm` is not built here (`npm run build:wasm` in packages/chartlet).
+WebAssembly: 2542.3 kB (967.1 kB gzip -9); compile and instantiate 2 ms.
+
+| Workload | First render | Warm render (median) | Model-visible MCP result |
+| --- | ---: | ---: | ---: |
+| small editorial bar chart | 18 ms | 0 ms | 4.9 kB |
+| dense time series, 6 x 2000 points | 80 ms | 60 ms | 463.2 kB |
+| multi-view architecture, all views | 9 ms | 3 ms | 65.5 kB |
+| architecture, 4 nested levels, 40 components (#6) | 427 ms | 427 ms | 73.1 kB |
+| flow, 40 steps in 8 groups (#6) | 4 ms | 4 ms | 41.5 kB |
+| long German labels, 16 categories | 1 ms | 0 ms | 15.0 kB |
+| escaped text everywhere | 0 ms | 0 ms | 13.5 kB |
 
 ### What the numbers say
 
 - **A figure within the limits renders in single-digit milliseconds** through the CLI; a dense time
-  series at the limit (6 layers of 2000 points, 441 kB of JSON) takes about 26 ms, at 10 MB of memory.
-- **Output size is the number to watch for MCP and prompts:** that time series is 455 kB of HTML
+  series at the limit (6 layers of 2000 points, 441 kB of JSON) takes about 30 ms, at 11 MB of memory.
+- **Output size is the number to watch for MCP and prompts:** that time series is 458 kB of HTML
   (119 kB gzipped). An assistant that reads it back spends that much of its context. Use
   `outputPath` in `chartlet_render`, and ask for the SVG rather than the HTML profile when the data
-  table is not needed; a typical figure is 4 to 60 kB.
+  table is not needed; a typical figure is 4 to 70 kB.
 - **One outlier:** an architecture with four nested boundary levels and 40 components takes about
-  300 ms, 60 times as long as the other workloads. It is the slowest layout measured, still well
+  300 ms, about 50 times as long as the other diagrams. It is the slowest layout measured, still well
   below one second, and it is within the declared limits. Its warnings (`diagram_over_budget`,
   `group_overlap`) are what to heed: that diagram is past what reads well anyway.
-- **Issue 6 (groups and boundaries asking for an absurd canvas) did not reproduce** on 0.21.0: the
-  grouped flow of 40 steps asks for a height of 2924 px and the nested architecture for a width of
-  2403 px, and rendering at that size resolves the warning (`src/tests/limits.rs` keeps a smaller
+- **Issue 6 (groups and boundaries asking for an absurd canvas) did not reproduce** on 0.28.0: the
+  grouped flow of 40 steps asks for a height of 3084 px and the nested architecture for a width of
+  2494 px, and rendering at that size resolves the warning (`src/tests/limits.rs` keeps a smaller
   fixture of both).
 - **Cold start** is the first process start after the specification was written, on a machine where
   the executable is cached; the first start after a boot can take a few hundred milliseconds more.
@@ -99,12 +109,9 @@ Set from these measurements with room for slower machines, and checked by
 
 ### WebAssembly, browser and MCP
 
-Not measured in this report: the WebAssembly module was not built where the report was made. What
-is known without measuring: the build script (`npm run build:wasm`) enforces a budget of 720 kB
-gzipped for `chartlet.wasm` and prints the size, which is also the lazy-loaded payload of the
-[playground](../../guides/playground/). Warm renders in WebAssembly run the same code as the CLI;
-expect them within a small factor of the CLI times above, without the process start. The model-visible
-size of an MCP result is the size of the `content` above plus the warnings and the CSP hashes, so
-the output column is the figure to plan with. `node scripts/bench.mjs` fills the WebAssembly and MCP
-columns when the module is built; run it and replace this paragraph with its output.
-
+The build script (`npm run build:wasm`) enforces a budget of 1,000 kB gzipped for `chartlet.wasm` and
+prints the size, which is also the lazy-loaded payload of the [playground](../../guides/playground/).
+The module is compiled once and then renders without starting a process, so small figures take less
+than a millisecond; the largest workloads take up to twice as long as through the CLI. The
+model-visible size of an MCP result is the content plus the warnings and the CSP hashes, as listed in
+the last column of the second table.

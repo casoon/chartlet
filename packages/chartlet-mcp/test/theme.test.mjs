@@ -102,7 +102,7 @@ test("fonts are recorded and not written, with the reason", () => {
       ["technical", "JetBrains Mono", false, false],
     ],
   );
-  assert.match(receipt.fonts[0].reason, /no font setting/);
+  assert.match(receipt.fonts[0].reason, /typography\.family/);
   assert.ok(!JSON.stringify(files).includes("Fraunces"));
   assert.deepEqual(themeFromBrand(brand).receipt.fonts, []);
 });

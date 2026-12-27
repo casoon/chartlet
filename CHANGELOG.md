@@ -21,6 +21,22 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **npm:** with `binary` or `CHARTLET_BIN`, `renderChart` and `inspectChart` report the CLI's own
   error for an option it refuses, instead of `EPIPE`, which a large specification caused every time
   and a small one at random.
+- **Charts:** in forced colors, such as the contrast themes of Windows, text, outlines and series
+  stay legible instead of keeping dark text on a black page. Details:
+  [Accessibility](https://casoon.github.io/chartlet/docs/guides/accessibility/).
+- **Plans:** the legend of the phases has the size and color of every other legend, also in the
+  dark theme.
+- **Stylesheet:** with `styles: "external"`, layer stacks and plans are no longer drawn in black, and
+  the error bars of line charts are visible.
+- **MCP:** `chartlet_theme_from_brand` no longer says that chartlet has no font setting; it points to
+  `typography` in the specification.
+- **Docs:** size, budget and render times are measured for 0.28, and the support matrix lists
+  Markdown and all nine MCP tools.
+
+### Security
+
+- **Dependencies:** `serde_json` 1.0.157 replaces a version with three published advisories, and
+  `serde` 1.0.230 one that was withdrawn.
 
 ## [0.28.0] - 2026-11-26
 

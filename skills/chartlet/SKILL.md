@@ -54,8 +54,9 @@ otherwise the CLI route in [references/cli.md](references/cli.md). Installation 
   silence a warning. Propose the cut and let the user decide.
 - Redraw an existing diagram silently: after a redraw call `chartlet_check_coverage` with the
   inventory you read (say it is your extraction) and show the report: kept, changed, missing.
-- Claim a font or brand match: chartlet has no font setting; `chartlet_theme_from_brand` records
-  fonts as not applied.
+- Claim a font or brand match: `chartlet_theme_from_brand` writes colors only and records fonts as
+  not applied. Set them as `typography` (`family`, `technicalFamily`) in the specification and pass
+  on the warning `font_not_embedded`: the font shows only where the reader has it.
 - Fetch websites through chartlet; read the brand values yourself, then pass them in.
 
 ## Look of the project

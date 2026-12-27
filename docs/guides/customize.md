@@ -109,7 +109,8 @@ used. Projects keep their own file; nothing writes a theme outside the directory
 does not fetch anything. Values stay as given unless a pair fails the contrast rules below, and
 the receipt lists each role with the value given, the value written and the pair and ratios of
 every change. When only light values are given, the dark ones are derived and marked so. Fonts
-are recorded in the receipt and not written: a theme file has colors only. Tokens it does not set
+are recorded in the receipt and not written: a theme file has colors only, and the specification
+names them in [`typography`](#typography). Tokens it does not set
 keep the bundled palette, and only the pairs listed under [Contrast](#contrast) are measured. A
 recipe from a site to a rendered chart is in [AI agents](../ai-agents/).
 
@@ -131,7 +132,8 @@ properties itself:
 
 A dark chart keeps its palette on `.chartlet-root.chartlet-theme-dark`; add the class to your
 selector to override it. A token written in the specification is addressed by the chart's ID and
-wins over such a rule. A chart as an `<img>` or in a PDF cannot see the page's CSS; use tokens
+wins over such a rule. In [forced colors](../accessibility/) the system's colors win over both. A
+chart as an `<img>` or in a PDF cannot see the page's CSS; use tokens
 there.
 
 ## Layer colors

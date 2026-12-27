@@ -8,7 +8,10 @@ use super::{
     hooks::{Hooks, emit_data_block, emit_hook},
     number,
     sketch::Sketch,
-    styles::{base_style, layer_style, print_stylesheet, scope_stylesheet, type_class},
+    styles::{
+        base_style, forced_colors_style, forced_layer_style, layer_style, print_stylesheet,
+        scope_stylesheet, type_class,
+    },
 };
 use crate::{
     Styles,
@@ -131,11 +134,18 @@ pub(crate) fn svg(
         .typography
         .as_ref()
         .map_or_else(String::new, |typography| typography.css(id_prefix));
+    // The print variant is for paper and for renderers outside the browser.
+    let scope = format!("#{id_prefix}");
+    let forced_colors = match styles {
+        StyleMode::Inline => forced_colors_style(&stylesheet) + &forced_layer_style(spec, &scope),
+        StyleMode::External => forced_layer_style(spec, &scope),
+        StyleMode::Print => String::new(),
+    };
     if !stylesheet.is_empty() || !tokens.is_empty() || !typography.is_empty() {
         write!(
             output,
-            "<style>{}{tokens}{typography}</style>",
-            scope_stylesheet(&stylesheet, &format!("#{id_prefix}"), print),
+            "<style>{}{tokens}{typography}{forced_colors}</style>",
+            scope_stylesheet(&stylesheet, &scope, print),
         )
         .expect("writing to String cannot fail");
     }

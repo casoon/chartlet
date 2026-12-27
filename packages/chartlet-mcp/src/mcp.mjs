@@ -393,7 +393,7 @@ An invalid specification, or a type without inspections (inspections_unavailable
     "chartlet_theme_from_brand",
     {
       title: "Make a theme from brand colors",
-      description: `Turn brand values you read from a site or a style guide into a chartlet theme file. The server reads no site and has no network access: fetching the colors is your job, and you pass them in as sampled. Fonts are accepted and recorded, but chartlet has no font setting yet, so they are listed as not applied and nothing about them is written to the theme.
+      description: `Turn brand values you read from a site or a style guide into a chartlet theme file. The server reads no site and has no network access: fetching the colors is your job, and you pass them in as sampled. Fonts are accepted and recorded, but a theme file holds colors only, so they are listed as not applied; set them as \`typography\` in the specification.
 
 Returns a light theme file and a dark one, and a receipt: every role with the value you gave (input), the value written (output), whether it was adjusted and why (the pair, the measured ratio and the one reached; text needs 4.5:1, marks 3:1, in light and dark), and whether it was sampled, derived or a bundled default. Your values are never changed unless a pair fails. When you give only light values, the dark ones are derived and marked derived; pass dark to use the brand's own. A theme file holds one palette: use the light file as chartlet.theme.json and apply the dark one with chartlet_render theme.
 

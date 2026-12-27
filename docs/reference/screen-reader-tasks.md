@@ -41,7 +41,7 @@ differs.
 | 6 | Flow | `editorial-dense-flow` | The description names every step in reading order and says where each leads; the table has a row per step. The focus disclosure (radio buttons) announces its choices. | Not run | Not run |
 | 7 | Sequence | `async-export` | Participants and the ten messages are named in order of time; the table has a row per message. | Not run | Not run |
 | 8 | Architecture and focus | `booking-containers` | The description names every component; the focus control is a group of radio buttons that announces its choices, and choosing one keeps the reading order sensible. | Not run | Not run |
-| 9 | Dark theme and forced colors | `budget-vs-actual` with `"theme": "dark"` | Nothing is announced differently; in forced colors every mark and label stays visible (note what is lost, forced colors are not yet supported). | Not run | Not run |
+| 9 | Dark theme and forced colors | `budget-vs-actual` with `"theme": "dark"` | Nothing is announced differently; in forced colors every mark and label stays visible (note what is lost). | Not run | Not run |
 | 10 | Zoom to 200 % and 400 % | `budget-vs-actual` | No loss of content or function; the table stays reachable. | Not run | Not run |
 | 11 | Phone width and keyboard only | `budget-by-department` (`mobile` variant) | Only one of the two variants is read; the hidden one is not announced. All controls are reachable without a pointer. | Not run | Not run |
 | 12 | Reduced motion | any example with a control | No motion that the page does not need when the system asks for reduced motion. | Not run | Not run |
