@@ -68,6 +68,9 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
   hold no longer fails the call.
 - **MCP:** `chartlet_explain` returns the facts of every panel of small multiples of bars.
 - **Schema:** the patterns are valid with the `u` flag, so that strict validators compile both schemas.
+- **CLI:** `chartlet mdbook` keeps a chart whole when its description has a blank line, which ended
+  the HTML block in the middle of the figure.
+- **Charts:** small multiples of bars draw the `title` of a panel's `valueAxis` instead of dropping it.
 
 ### Security
 

@@ -175,8 +175,8 @@ group the bars are drawn as they are.
 
 Small multiples can also compare categories on several measures that have nothing in common, such
 as requests per second, megabytes and milliseconds: give the chart `categories`, and each pane a
-`title` and its `values`, one per category (`null` for none), with a `valueAxis` of its own (`unit`,
-`scale`, `format`, `min`, `max`, …).
+`title` and its `values`, one per category (`null` for none), with a `valueAxis` of its own (`title`,
+`unit`, `scale`, `format`, `min`, `max`, …).
 
 ```json
 {
@@ -191,8 +191,8 @@ as requests per second, megabytes and milliseconds: give the chart `categories`,
 }
 ```
 
-Every panel draws horizontal bars with the category names at its left, its own ticks and its unit
-under the axis; `showValues` writes the values at the bar ends. The top-level `valueAxis`,
+Every panel draws horizontal bars with the category names at its left, its own ticks, and its axis
+title and unit under them; `showValues` writes the values at the bar ends. The top-level `valueAxis`,
 `timeAxis`, `orientation`, `stack` and `layers` do not apply (`option_not_supported`). The
 description names, for each panel, its highest and its lowest category; the data table has one
 column per panel, headed by its title and unit. A phone variant with `"columns": 1` stacks the

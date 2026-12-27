@@ -10,17 +10,43 @@ use crate::{
 };
 
 use super::{
-    LABEL_SIZE, NumericScale, PANEL_MARGIN, PlotArea, count, push_side_label, push_value_ticks,
+    LABEL_SIZE, NumericScale, PANEL_MARGIN, PlotArea, count, fit_text, push_side_label,
+    push_value_ticks,
     timechart::{MULTIPLES_MARGIN, multiples_header, panel_heads, push_panel_head},
     tooltip, warn_if_labels_omitted,
 };
 use crate::scene::Scene;
 
-/// Room below a panel's bars for the ticks of its value axis and its unit.
+/// Room below a panel's bars for the ticks of its value axis, its title and its unit.
 const TICKS_BELOW: f64 = 52.0;
 /// The widest the bars of a panel get, and the share of its row they take.
 const MAX_BAR: f64 = 30.0;
 const BAR_SHARE: f64 = 0.66;
+
+/// The title of a panel's value axis under its ticks, with the unit, or whichever it has.
+fn push_axis_title(
+    spec: &ChartSpec,
+    pane_index: usize,
+    plot: PlotArea,
+    elements: &mut Vec<Element>,
+    warnings: &mut Vec<ChartWarning>,
+    metrics: &impl TextMetrics,
+) {
+    let axis = &spec.panes[pane_index].value_axis;
+    let text = match (&axis.title, &axis.unit) {
+        (Some(title), Some(unit)) => format!("{title} ({unit})"),
+        (Some(text), None) | (None, Some(text)) => text.clone(),
+        (None, None) => return,
+    };
+    let path = format!("/panes/{pane_index}/valueAxis/title");
+    elements.push(Element::Text(Text {
+        x: plot.left + plot.width / 2.0,
+        y: plot.top + plot.height + 44.0,
+        class: "chartlet-axis-title",
+        anchor: TextAnchor::Middle,
+        content: fit_text(&text, plot.width, LABEL_SIZE, metrics, warnings, &path),
+    }));
+}
 
 /// The bars of one panel with the category names at its left and, when asked for, the values at
 /// their ends; whether a value label had to be left out.
@@ -162,15 +188,7 @@ pub(super) fn layout_panel_bars(
             &pane.value_axis,
         );
         push_panel_head(head, title_lines, plot, cell_top, &mut elements);
-        if let Some(unit) = &pane.value_axis.unit {
-            elements.push(Element::Text(Text {
-                x: plot.left + plot.width / 2.0,
-                y: plot.top + plot.height + 44.0,
-                class: "chartlet-axis-title",
-                anchor: TextAnchor::Middle,
-                content: unit.clone(),
-            }));
-        }
+        push_axis_title(spec, pane_index, plot, &mut elements, warnings, metrics);
         push_value_ticks(&mut elements, &panel, &scale, plot, metrics);
 
         omitted |= push_bars(

@@ -205,3 +205,13 @@ fn small_multiples_are_validated_by_name() {
         ("option_not_supported", "/panes/0/title".to_owned())
     );
 }
+
+#[test]
+fn a_panel_of_bars_writes_the_title_of_its_value_axis_with_the_unit() {
+    let svg =
+        render_ok(&PANEL_BARS.replace(r#""unit": "MB""#, r#""title": "Peak use", "unit": "MB""#))
+            .content;
+    assert!(svg.contains(">Peak use (MB)</text>"), "{svg}");
+    let svg = render_ok(&PANEL_BARS.replace(r#""unit": "MB""#, r#""title": "Peak use""#)).content;
+    assert!(svg.contains(">Peak use</text>"), "{svg}");
+}
