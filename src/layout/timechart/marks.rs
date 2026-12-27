@@ -263,6 +263,19 @@ fn column_width(entries: &[LayerRef], frame: &TimeFrame) -> f64 {
     crate::ohlc::body_width(&xs)
 }
 
+/// Half the width of the columns of a pane; zero in one without columns.
+pub(super) fn half_column(spec: &ChartSpec, frame: &TimeFrame) -> f64 {
+    let columns: Vec<LayerRef> = spec
+        .data_layers()
+        .filter(|entry| entry.layer.mark == Mark::Column)
+        .collect();
+    if columns.is_empty() {
+        0.0
+    } else {
+        column_width(&columns, frame) / 2.0
+    }
+}
+
 /// One column from zero to every observation with a value, centered on its time, in the layer's
 /// color. Each column carries the tooltip of its observation while neighbouring columns stand
 /// far enough apart to point at.

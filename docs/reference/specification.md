@@ -131,7 +131,7 @@ by every panel (or one per panel, see [Small multiples](#small-multiples)), and 
 | `valueAxis.step` | number above 0 | no | The distance between ticks instead of a round step chosen from the values. |
 | `valueAxis.exact` | boolean | no | `true` makes `min` and `max` the ends of the axis — both are required, every value has to lie between them, and the ticks sit on multiples of the step between them: `{ "min": -2.5, "max": 3.5, "step": 1, "exact": true }` runs from −2.5 to 3.5 with ticks at −2, −1, 0 … 3 and the zero line. The exact axis of bars, waterfalls, areas and columns includes zero. Not with a logarithmic axis or a stack. |
 | `valueAxis.unit` | string, up to 20 characters | no | `time` (per pane) and `multiples`: the unit of the values, such as `W/m²`. It follows the top tick label (`4 W/m²`) and the column names of the data table, and costs no height, unlike a title above the plot. |
-| `valueAxis.reverse` | boolean | no | `true` runs the axis the other way, larger values down (or left on horizontal bars), as records such as δ18O are conventionally drawn. |
+| `valueAxis.reverse` | boolean | no | `true` runs the axis the other way, larger values down (or left on horizontal bars), as records such as δ18O are conventionally drawn. Stacked bars grow from zero as always. |
 
 Rules:
 

@@ -164,7 +164,10 @@ fn horizontal_tick_step(
                 .step_by(*step)
                 .collect::<Vec<_>>()
                 .windows(2)
-                .all(|pair| pair[1].0 - pair[0].0 >= f64::midpoint(pair[0].1, pair[1].1) + 6.0)
+                .all(|pair| {
+                    // A reversed axis runs from right to left.
+                    (pair[1].0 - pair[0].0).abs() >= f64::midpoint(pair[0].1, pair[1].1) + 6.0
+                })
         })
         .unwrap_or(ticks.len().max(1))
 }
@@ -292,11 +295,13 @@ fn layout_chart(
     let dataset = spec.dataset();
     match (spec.chart_type, spec.orientation) {
         (ChartType::Bar, _) if spec.stack.is_some() => {
-            stack::layout(spec, &dataset, warnings, metrics)
+            // Stacks always grow from zero outward as drawn, whatever the axis says.
+            stack::layout(spec, &dataset, false, warnings, metrics)
         }
         (ChartType::Bar, _) if spec.group_view().is_some() => {
             let view = spec.group_view().expect("checked by the guard");
-            stack::layout(&view, &view.dataset(), warnings, metrics)
+            let reverse = spec.value_axis.reverse;
+            stack::layout(&view, &view.dataset(), reverse, warnings, metrics)
         }
         (ChartType::Bar, Orientation::Vertical) => {
             layout_vertical(spec, &dataset, warnings, metrics)

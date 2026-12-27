@@ -21,8 +21,11 @@ use crate::{
 const SIZE: f64 = 12.0;
 const SET_SIZE: f64 = 13.0;
 const LINE: f64 = 14.0;
-/// The height of the line of a count.
+/// The height of the line of a count, and the size of its number.
 const COUNT: f64 = 17.0;
+const COUNT_SIZE: f64 = 14.0;
+/// The least radius the gutters may leave the circles; below it a key names the regions.
+const MIN_RADIUS: f64 = 64.0;
 const CIRCLES: [&str; 3] = [
     "chartlet-venn chartlet-venn-1",
     "chartlet-venn chartlet-venn-2",
@@ -139,6 +142,16 @@ fn fits(content: &Content, (sets, radius): (usize, f64), metrics: &impl TextMetr
     wide_enough && needed <= height
 }
 
+/// Whether rows of text fit in the notch where the two upper circles of three part: each by how far
+/// its baseline is above that point, and its width, which is `room` at most.
+fn clear_of_circles(rows: &[(f64, f64)], room: f64, radius: f64) -> bool {
+    rows.iter().all(|(above, width)| {
+        let height = 0.781 * radius + above;
+        let half_chord = (radius * radius - height * height).max(0.0).sqrt();
+        *width <= room.min(2.0 * (0.625 * radius - half_chord) - 4.0)
+    })
+}
+
 /// The lines a region's label and count make: the label wrapped to `width`, then the count.
 fn lines(
     content: &Content,
@@ -215,10 +228,37 @@ pub(crate) fn layout(
     let left_of = |content: &Content| anchor(sets, content.mask).0 < -0.05;
 
     // The region between the two upper circles of three, where they part above it, has room for
-    // its text in the notch over the diagram instead of a gutter.
-    let in_notch = |content: &Content| !compact && sets == 3 && content.mask == 3;
-    let uses_gutter = |content: &Content, out: bool, left: bool| {
-        out && !compact && !in_notch(content) && left_of(content) == left
+    // its text in the notch over the diagram instead of a gutter, as long as the text stays clear
+    // of the circles, their names and the title.
+    let mut notch = !compact && sets == 3;
+    // On a narrow canvas, and where gutters would squeeze the circles, a key below names regions.
+    let mut key = compact;
+    let fits_notch = |content: &Content, radius: f64| {
+        let names = [0, 1]
+            .map(|set| metrics.width(&venn.sets[set], SET_SIZE).min(1.4 * radius))
+            .into_iter()
+            .fold(0.0, f64::max);
+        let room = 2.0 * ((shape.centers[1].0 + 0.3) * radius - names / 2.0 - 8.0);
+        let (label, block) = lines(content, radius.min(120.0), (&mut Vec::new(), metrics));
+        let rows: Vec<(f64, f64)> = label
+            .iter()
+            .enumerate()
+            .map(|(row, line)| {
+                let above = block - 7.0 - LINE * count(row);
+                (above, metrics.width(line, SIZE))
+            })
+            .chain(
+                content
+                    .count
+                    .iter()
+                    .map(|number| (7.5, metrics.width(number, COUNT_SIZE))),
+            )
+            .collect();
+        clear_of_circles(&rows, room, radius)
+            && block <= names_above + (shape.centers[0].1 - 0.781 - shape.top) * radius
+    };
+    let uses_gutter = |content: &Content, (notch, key): (bool, bool), out: bool, left: bool| {
+        out && !key && !(notch && content.mask == 3) && left_of(content) == left
     };
 
     // Regions whose text does not fit stand in a gutter; making room for it makes the circles
@@ -229,12 +269,10 @@ pub(crate) fn layout(
             contents
                 .iter()
                 .zip(&outside)
-                .any(|(content, out)| uses_gutter(content, *out, left))
+                .any(|(content, out)| uses_gutter(content, (notch, key), *out, left))
         };
-        let room_width = width
-            - 2.0 * margin
-            - if has(true) { gutter + 12.0 } else { 0.0 }
-            - if has(false) { gutter + 12.0 } else { 0.0 };
+        let gutters = count(usize::from(has(true)) + usize::from(has(false)));
+        let room_width = width - 2.0 * margin - gutters * (gutter + 12.0);
         let room_height = height - top - names_above - names_below - 16.0;
         let radius = (room_width / (2.0 * shape.half_width))
             .min(room_height / (shape.bottom - shape.top))
@@ -246,15 +284,34 @@ pub(crate) fn layout(
                 *out = true;
                 changed = true;
             }
+            if *out && notch && content.mask == 3 && !fits_notch(content, radius) {
+                notch = false;
+                changed = true;
+            }
+        }
+        // The leader line from the middle to the right gutter would run through the text of the
+        // second circle, which then stands in the gutter as well.
+        if contents.iter().zip(&outside).any(|(content, out)| {
+            content.mask == 3 && uses_gutter(content, (notch, key), *out, false)
+        }) {
+            for (content, out) in contents.iter().zip(outside.iter_mut()) {
+                changed |= content.mask == 2 && !*out;
+                *out |= content.mask == 2;
+            }
         }
         if !changed {
+            if gutters > 0.0 && room_width < 2.0 * shape.half_width * MIN_RADIUS {
+                (notch, key) = (false, true);
+                outside.fill(false);
+                continue;
+            }
             break radius;
         }
     };
     let left_room = if contents
         .iter()
         .zip(&outside)
-        .any(|(content, out)| uses_gutter(content, *out, true))
+        .any(|(content, out)| uses_gutter(content, (notch, key), *out, true))
     {
         gutter + 12.0
     } else {
@@ -300,8 +357,8 @@ pub(crate) fn layout(
             ),
         ));
     }
-    // Regions that fit carry their text. On a wide canvas the others get a dot and a leader line
-    // to a gutter; on a narrow one a numbered badge and an entry in a key below the diagram.
+    // Regions that fit carry their text. The others get a dot and a leader line to a gutter, or
+    // with a key a numbered badge and an entry in it.
     let mut gutters: [Vec<(f64, f64, usize)>; 2] = [Vec::new(), Vec::new()];
     let mut keyed: Vec<usize> = Vec::new();
     let mut needed = center_y + shape.bottom * radius + names_below + 16.0;
@@ -316,17 +373,17 @@ pub(crate) fn layout(
                 (&label, block),
                 (x, y, TextAnchor::Middle),
             );
-        } else if compact {
+        } else if key {
             keyed.push(position);
             badge(keyed.len(), (x, y), &mut elements);
-        } else if in_notch(content) {
+        } else if notch && content.mask == 3 {
             let (label, block) = lines(content, radius.min(120.0), (warnings, metrics));
-            let notch = center_y + (shape.centers[0].1 - 0.781) * radius;
+            let bottom = center_y + (shape.centers[0].1 - 0.781) * radius;
             push_block(
                 &mut elements,
                 content,
                 (&label, block),
-                (center_x, notch - block / 2.0 - 4.0, TextAnchor::Middle),
+                (center_x, bottom - block / 2.0 - 4.0, TextAnchor::Middle),
             );
         } else {
             gutters[usize::from(!left_of(content))].push((y, x, position));

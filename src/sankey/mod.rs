@@ -2,15 +2,18 @@
 //! flow between them. Within a column the nodes are ordered by the average place of what they are
 //! joined to, so that the bands cross as little as they can. The nodes take the palette colors in
 //! turn, and a band the color of the node it leaves. The description and
-//! the data table list every link with its share of what enters the diagram.
+//! the data table list every link, without flows back also with its share of what enters the
+//! diagram.
 
 use std::fmt::Write as _;
 
 use crate::{
     DataTable,
-    diagram::pixels,
+    diagram::{pixels, warn_growth_advising},
     error::ChartWarning,
-    layout::{LABEL_SIZE, fit_text, format_value, push_title, title_extra, warn_if_labels_omitted},
+    layout::{
+        LABEL_SIZE, count, fit_text, format_value, push_title, title_extra, warn_if_labels_omitted,
+    },
     metrics::TextMetrics,
     sankey::geometry::Plan,
     scene::{Element, Polyline, Rect, Scene, Text, TextAnchor},
@@ -52,6 +55,10 @@ const LINK_CLASSES: [&str; 4] = [
 
 /// Room a label needs beside the first and last column, at most this share of the width.
 const LABEL_SHARE: f64 = 0.28;
+/// The least room a label is written in.
+const MIN_LABEL: f64 = 24.0;
+/// The least room between two columns; the canvas grows to hold it.
+const MIN_BAND: f64 = 16.0;
 
 pub(crate) fn layout(
     spec: &ChartSpec,
@@ -88,6 +95,15 @@ pub(crate) fn layout(
         widest.min(width * LABEL_SHARE) + 8.0
     };
     let (left, right) = (margin + reach(false), margin + reach(true));
+    let node_width = if compact { 10.0 } else { 14.0 };
+    let columns = graph
+        .ranks
+        .iter()
+        .flatten()
+        .max()
+        .map_or(1, |last| last + 1);
+    let width = width.max(left + right + (node_width + MIN_BAND) * count(columns) - MIN_BAND);
+    warn_growth_advising(spec, (width, height), "use fewer columns", warnings);
     let plan = Plan::new(
         &graph,
         (
@@ -97,7 +113,7 @@ pub(crate) fn layout(
             (height - top - 16.0).max(60.0),
         ),
         (left - 4.0, right - 4.0),
-        if compact { 10.0 } else { 14.0 },
+        node_width,
     );
     for (index, link) in graph.links.iter().enumerate() {
         let (from, to, value) = *link;
@@ -141,7 +157,7 @@ pub(crate) fn layout(
     }
     warn_if_labels_omitted(omitted, warnings);
     Scene {
-        width: spec.width,
+        width: pixels(width),
         height: pixels(height),
         elements,
     }
@@ -191,6 +207,10 @@ fn push_label(
         };
         (TextAnchor::Start, at, room.min(width))
     };
+    // Less room holds no more than an ellipsis.
+    if room < MIN_LABEL {
+        return true;
+    }
     let centre = y + h / 2.0;
     let mut text = |content: String, y: f64, class: &'static str, warnings: &mut Vec<_>| {
         elements.push(Element::Text(Text {
@@ -222,7 +242,7 @@ fn push_label(
             warnings,
         );
     }
-    room < 24.0
+    false
 }
 
 /// The diagram in sentences: its nodes, links and total, and its biggest links.
@@ -256,11 +276,13 @@ pub(crate) fn description(spec: &ChartSpec) -> String {
     )
 }
 
-/// One row per link from the biggest to the smallest: its ends, value and share of the total.
+/// One row per link from the biggest to the smallest: its ends, its value and its share of the
+/// total. With flows back the same flow passes a link more than once, so that a link can carry more
+/// than enters the diagram: such a table has no shares.
 pub(crate) fn data_table(spec: &ChartSpec) -> DataTable {
     let graph = sankey(spec).graph();
     let words = spec.locale.words();
-    let total = graph.total();
+    let total = (!graph.back.contains(&true)).then(|| graph.total());
     let mut order: Vec<usize> = (0..graph.links.len()).collect();
     crate::sort::by(&mut order, |a, b| {
         graph.links[*b].2.total_cmp(&graph.links[*a].2)
@@ -269,22 +291,24 @@ pub(crate) fn data_table(spec: &ChartSpec) -> DataTable {
         .into_iter()
         .map(|index| {
             let (from, to, value) = graph.links[index];
-            vec![
+            let mut row = vec![
                 graph.labels[from].clone(),
                 graph.labels[to].clone(),
                 format_value(value, spec.number_style()),
-                share(spec, value, total),
-            ]
+            ];
+            row.extend(total.map(|total| share(spec, value, total)));
+            row
         })
         .collect();
+    let mut columns = vec![
+        words.from.to_owned(),
+        words.to.to_owned(),
+        words.value.to_owned(),
+    ];
+    columns.extend(total.map(|_| words.share.to_owned()));
     DataTable {
         caption: format!("{} {}", words.data_for, spec.title),
-        columns: vec![
-            words.from.to_owned(),
-            words.to.to_owned(),
-            words.value.to_owned(),
-            words.share.to_owned(),
-        ],
+        columns,
         rows,
     }
 }

@@ -23,6 +23,8 @@ fn scene(json: &str) -> (Scene, Vec<ChartWarning>) {
         crate::sankey::layout
     } else if spec.plan.is_some() {
         crate::plan::layout
+    } else if spec.venn.is_some() {
+        crate::venn::layout
     } else if spec.valuemap.is_some() {
         crate::valuemap::layout
     } else if spec.sequence.is_some() {
@@ -522,4 +524,131 @@ fn a_column_over_its_limit_says_so_in_the_language_of_the_board() {
             .content
             .contains("<title>Offen: über der Grenze</title>")
     );
+}
+
+#[test]
+fn every_technology_in_an_editorial_comparison_stands_on_its_plate() {
+    let spec = include_str!("../../examples/orders-delta.json").replacen(
+        r#""type""#,
+        r#""look": "editorial", "type""#,
+        1,
+    );
+    let (scene, _) = scene(&spec);
+    let plates: Vec<Area> = shapes(&scene)
+        .into_iter()
+        .filter(|(class, _)| *class == "chartlet-diagram-chip")
+        .map(|(_, area)| area)
+        .collect();
+    let mut technologies = 0;
+    for element in &scene.elements {
+        if let Element::Text(text) = element
+            && text.class == "chartlet-diagram-tech"
+        {
+            technologies += 1;
+            assert!(
+                plates.iter().any(|plate| plate.0 <= text.x
+                    && text.x <= plate.2
+                    && plate.1 <= text.y
+                    && text.y <= plate.3),
+                "{} at {}, {} has no plate",
+                text.content,
+                text.x,
+                text.y
+            );
+        }
+    }
+    assert!(technologies > 0);
+}
+
+#[test]
+fn long_labels_of_a_venn_diagram_stay_apart() {
+    let long = "component libraries, design systems and their handover";
+    for width in [360, 480, 600, 760, 1000] {
+        let spec = format!(
+            r#"{{"schemaVersion": 1, "type": "venn", "title": "Skills", "width": {width}, "height": 520,
+                "venn": {{"sets": ["Design and research", "Engineering", "Operations"], "regions": [
+                {{"sets": ["Design and research"], "label": "Only {long}", "count": 3}},
+                {{"sets": ["Engineering"], "label": "Engineering {long}", "count": 9}},
+                {{"sets": ["Operations"], "label": "Operating {long}", "count": 2}},
+                {{"sets": ["Design and research", "Engineering"], "label": "Prototyping {long}", "count": 4}},
+                {{"sets": ["Design and research", "Operations"], "label": "Testing {long}", "count": 2}},
+                {{"sets": ["Engineering", "Operations"], "label": "Analytics {long}", "count": 3}}]}}}}"#
+        );
+        let (scene, _) = scene(&spec);
+        assert_texts_apart(&scene);
+        // Circles that a gutter would squeeze get a key instead.
+        let radius = scene
+            .elements
+            .iter()
+            .find_map(|element| match element {
+                Element::Circle(circle) if circle.class.starts_with("chartlet-venn ") => {
+                    Some(circle.radius)
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert!(radius >= 64.0, "{width}: {radius}");
+    }
+}
+
+#[test]
+fn the_labels_of_a_plan_with_all_rooms_on_one_side_stay_on_the_canvas() {
+    let rooms: Vec<String> = (0..12)
+        .map(|index| {
+            format!(
+                r#"{{"id": "r{index}", "label": "Room {index}", "x": {}, "y": {}, "w": 1, "h": 1, "phase": "Now"}}"#,
+                index % 3,
+                9 + index / 3
+            )
+        })
+        .collect();
+    let (scene, _) = scene(&format!(
+        r#"{{"schemaVersion": 1, "type": "plan", "title": "P", "width": 900, "height": 320, "plan": {{
+            "areas": [{{"id": "site", "label": "Site", "kind": "outdoor", "x": 0, "y": 0, "w": 13, "h": 13}}, {}]}}}}"#,
+        rooms.join(", ")
+    ));
+    assert_texts_apart(&scene);
+    for element in &scene.elements {
+        if let Element::Text(text) = element {
+            assert!(text.y + 3.0 <= f64::from(scene.height), "{}", text.content);
+        }
+    }
+}
+
+#[test]
+fn no_leader_line_of_a_venn_diagram_runs_through_a_text() {
+    let long = "Prototyping, design systems, component libraries and handover";
+    let three = include_str!("../../examples/team-skills.json").replace("Prototyping", long);
+    let two = format!(
+        r#"{{"schemaVersion": 1, "type": "venn", "title": "Overlap", "width": 600, "height": 360,
+            "venn": {{"sets": ["A", "B"], "regions": [{{"sets": ["A"], "label": "Left", "count": 1}},
+            {{"sets": ["B"], "label": "Right", "count": 2}},
+            {{"sets": ["A", "B"], "label": "{long}", "count": 3}}]}}}}"#
+    );
+    for spec in [three, two] {
+        let (scene, _) = scene(&spec);
+        let texts = texts(&scene);
+        let mut leaders = 0;
+        for element in &scene.elements {
+            if let Element::Line(line) = element
+                && line.class == "chartlet-venn-leader"
+            {
+                leaders += 1;
+                for step in 0..=100 {
+                    let part = f64::from(step) / 100.0;
+                    let (x, y) = (
+                        line.x1 + part * (line.x2 - line.x1),
+                        line.y1 + part * (line.y2 - line.y1),
+                    );
+                    for (_, text, area) in &texts {
+                        assert!(
+                            x < area.0 || x > area.2 || y < area.1 || y > area.3,
+                            "a leader runs through {text}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(leaders > 0);
+    }
 }

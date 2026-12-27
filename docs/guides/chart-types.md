@@ -811,6 +811,9 @@ columns, joined by bands as thick as the flow.
   nodes, out of the right of its source and into the left of its target. It must lead to a
   column left of the one it leaves (`link_not_back`). Nodes count it in their height, the total
   does not.
+- **Very narrow canvases.** The canvas grows where the columns would run into each other
+  (`canvas_too_small`), and a label that has no room before the next column is left out
+  (`value_labels_omitted`).
 - **Fixed columns, order and colors.** `nodes` lists nodes you want to pin: a `column` (from 0;
   a node cannot stand left of the column its incoming links lead to, `column_too_early`), a
   `color` (1–4, so that the same party has the same color on both sides) and, through their
@@ -818,7 +821,8 @@ columns, joined by bands as thick as the flow.
   (then the order of the links) instead of being sorted to cross few bands. A listed node must be
   named by a link (`unknown_node`).
 - **Text alternative.** The description gives the total and the biggest links; the table lists
-  every link with value and share of the total.
+  every link with its value and its share of the total. With flows back the table has no shares:
+  the same flow passes a link more than once, so that a link can carry more than enters.
 
 ## Survival curves
 
@@ -2228,7 +2232,8 @@ count for each region.
 - **Layout.** The circles stand at fixed places, equal in size: the diagram shows which regions
   exist, not how large they are. A label and its count sit inside their region where they fit.
   Otherwise they stand beside the diagram, on the left or the right, joined to the region by a
-  line that ends in a dot. Each circle is named at its outer edge.
+  line that ends in a dot; on a canvas too narrow for that, the regions carry numbers and a key
+  below the diagram names them. Each circle is named at its outer edge.
 - **Text alternative.** The description names the sets and every region the specification says
   something about, and the table has a row for each of the two to seven regions, with its label
   and count where it has them.

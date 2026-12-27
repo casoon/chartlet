@@ -63,7 +63,7 @@ Measured with `node scripts/bench.mjs --runs 15` on Apple M4 Pro (14 cores), 48 
 
 Times include starting the process (cold start is the first run after the file was written; a warm run is the median of the following ones), so they bound the CLI from above.
 
-WebAssembly: 2576.3 kB (982.9 kB gzip -9); compile and instantiate 2 ms.
+WebAssembly: 2582.1 kB (985.8 kB gzip -9); compile and instantiate 2 ms.
 
 | Workload | First render | Warm render (median) | Model-visible MCP result |
 | --- | ---: | ---: | ---: |
