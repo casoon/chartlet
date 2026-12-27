@@ -25,9 +25,9 @@ pub(crate) struct TimeFrame {
     pub(crate) precision: Precision,
     /// The declared distance between time ticks, if any.
     pub(super) tick_step: Option<f64>,
-    /// Whether the observations carry a time of day, so that ticks may fall within a day; taken
-    /// from the data, not from a declared precision.
-    pub(super) sub_day: bool,
+    /// The smallest distance between ticks, in seconds, that suits the observations; taken from
+    /// the data, not from a declared precision.
+    pub(super) finest_step: i64,
     /// The unit of the pane's value axis, which tooltips write after a value.
     pub(crate) unit: Option<String>,
     pub(super) scale: NumericScale,
@@ -271,7 +271,7 @@ pub(super) fn pane_frames(
             zone,
             precision,
             tick_step: spec.time_axis.step,
-            sub_day: spec.observed_precision(zone) == Precision::Minute,
+            finest_step: spec.observed_precision(zone).finest_step(),
             unit: spec.axis_unit(pane_index).map(str::to_owned),
             scale: time_scale(spec, zone, Some(pane_index)),
             style: spec.pane_style(pane_index),

@@ -222,7 +222,8 @@ Rules:
 | `zoomSteps` | array, 2–4 | no | `{ "label", "from", "to" }` windows selectable in the HTML output; `from` and `to` are times. Each window must hold at least two observations of one layer, and the chart is redrawn from the observations inside it. |
 
 A time is Unix seconds between 1700-01-01 and 2200-01-01, an ISO 8601 date such as `2026-03-01` or
-`2026-03-01T12:00:00Z`, or a bare year such as `"1850"` (January 1st).
+`2026-03-01T12:00:00Z`, a month such as `"2026-03"` (its first day), or a bare year such as `"1850"`
+(January 1st).
 
 ### Layers
 

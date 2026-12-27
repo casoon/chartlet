@@ -213,12 +213,12 @@ impl TimeZone {
             _ => return None,
         };
         let (hours, minutes) = match rest.len() {
-            4 => (&rest[..2], &rest[2..]),
-            5 if rest.as_bytes()[2] == b':' => (&rest[..2], &rest[3..]),
+            4 => (rest.get(..2)?, rest.get(2..)?),
+            5 if rest.as_bytes()[2] == b':' => (rest.get(..2)?, rest.get(3..)?),
             _ => return None,
         };
-        let hours: i64 = hours.parse().ok()?;
-        let minutes: i64 = minutes.parse().ok()?;
+        let hours: i64 = digits(hours)?;
+        let minutes: i64 = digits(minutes)?;
         if hours > 14 || minutes > 59 {
             return None;
         }
@@ -378,6 +378,15 @@ pub(crate) fn format_datetime(epoch: i64, zone: TimeZone) -> String {
     format!("{} {hour:02}:{minute:02}", format_date(epoch, zone))
 }
 
+/// `2026-03-01 12:00:30`, or `01.03.2026 12:00:30` in German.
+fn format_seconds(epoch: i64, zone: TimeZone) -> String {
+    format!(
+        "{}:{:02}",
+        format_datetime(epoch, zone),
+        (epoch + zone.offset()).rem_euclid(60)
+    )
+}
+
 /// `2026-03`, or `03.2026` in German, for month steps.
 fn format_month(epoch: i64, zone: TimeZone) -> String {
     let (year, month, _, _, _) = local_fields(epoch, zone);
@@ -393,7 +402,7 @@ fn format_year(epoch: i64, zone: TimeZone) -> String {
 }
 
 /// How finely the labels of a time chart name an observation: a year, a month, a date, or a date
-/// with a time of day. The coarsest form that tells every observation apart is chosen from the
+/// with a time of day, to the minute or to the second. The coarsest form that tells every observation apart is chosen from the
 /// data, so an annual series reads `1850` rather than `1850-01-01` and a monthly one `2026-03`;
 /// `timeAxis.precision` can set it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -402,6 +411,7 @@ pub(crate) enum Precision {
     Month,
     Day,
     Minute,
+    Second,
     /// A numeric axis, with as many decimals as its most precise value needs.
     Number(u8),
 }
@@ -412,7 +422,12 @@ impl Precision {
         if zone.is_numeric() {
             return Self::Number(timestamps.map(numeric_decimals).max().unwrap_or(0));
         }
-        if any_has_time_of_day(timestamps.clone(), zone) {
+        if timestamps
+            .clone()
+            .any(|epoch| (epoch + zone.offset()).rem_euclid(60) != 0)
+        {
+            Self::Second
+        } else if any_has_time_of_day(timestamps.clone(), zone) {
             Self::Minute
         } else if timestamps.clone().all(|epoch| {
             let (_, month, day, _, _) = local_fields(epoch, zone);
@@ -437,12 +452,24 @@ impl Precision {
             Self::Month => 1,
             Self::Day => 2,
             Self::Minute => 3,
-            Self::Number(decimals) => 4 + u32::from(decimals),
+            Self::Second => 4,
+            Self::Number(decimals) => 5 + u32::from(decimals),
         };
         if rank(other) > rank(self) {
             other
         } else {
             self
+        }
+    }
+
+    /// The finest distance between ticks, in seconds, that suits observations of this precision: a
+    /// daily series gets daily ticks at the finest, never labels that repeat a time of day that
+    /// carries no information.
+    pub(crate) const fn finest_step(self) -> i64 {
+        match self {
+            Self::Second => 1,
+            Self::Minute => 60,
+            Self::Year | Self::Month | Self::Day | Self::Number(_) => SECONDS_PER_DAY,
         }
     }
 
@@ -453,6 +480,7 @@ impl Precision {
             Self::Month => format_month(epoch, zone),
             Self::Day => format_date(epoch, zone),
             Self::Minute => format_datetime(epoch, zone),
+            Self::Second => format_seconds(epoch, zone),
             Self::Number(decimals) => format_numeric(epoch, decimals, zone),
         }
     }
@@ -608,14 +636,15 @@ impl Step {
         }
     }
 
-    /// Whether this step resolves finer than a day.
-    const fn is_sub_day(self) -> bool {
-        matches!(self, Self::Seconds(seconds) if seconds < SECONDS_PER_DAY)
+    /// Whether this step resolves finer than `finest` seconds.
+    const fn is_finer_than(self, finest: i64) -> bool {
+        matches!(self, Self::Seconds(seconds) if seconds < finest)
     }
 
     /// A tick label that matches the step's resolution.
     fn label(self, epoch: i64, zone: TimeZone) -> String {
         match self {
+            Self::Seconds(seconds) if seconds < 60 => format_seconds(epoch, zone),
             Self::Seconds(seconds) if seconds < SECONDS_PER_DAY => format_datetime(epoch, zone),
             Self::Seconds(_) => format_date(epoch, zone),
             Self::Months(months) if months < 12 => format_month(epoch, zone),
@@ -624,11 +653,21 @@ impl Step {
     }
 }
 
-/// Tick candidates from an hour up to a century. Business time series need the finer end; the
+/// Tick candidates from a second up to a century. Business time series need the finer end; the
 /// coarse end keeps very long histories readable. The two- and three-day steps keep a two- to
 /// three-week span from falling back to weekly ticks, which would leave only a couple of labels;
 /// the 20- and 25-year steps do the same for a climate record since 1850.
-const STEPS: [Step; 19] = [
+const STEPS: [Step; 29] = [
+    Step::Seconds(1),
+    Step::Seconds(5),
+    Step::Seconds(15),
+    Step::Seconds(30),
+    Step::Seconds(60),
+    Step::Seconds(2 * 60),
+    Step::Seconds(5 * 60),
+    Step::Seconds(10 * 60),
+    Step::Seconds(15 * 60),
+    Step::Seconds(30 * 60),
     Step::Seconds(SECONDS_PER_HOUR),
     Step::Seconds(6 * SECONDS_PER_HOUR),
     Step::Seconds(12 * SECONDS_PER_HOUR),
@@ -652,23 +691,19 @@ const STEPS: [Step; 19] = [
 
 /// Calendar-aligned ticks across `min..=max`, at most about `max_ticks` of them.
 ///
-/// `allow_sub_day` is false for a series whose observations all sit on local midnight: a daily
-/// series then gets daily ticks instead of labels that repeat a time of day that carries no
-/// information.
+/// `finest` is the smallest step allowed, in seconds, see [`Precision::finest_step`].
 pub(crate) fn ticks(
     min: i64,
     max: i64,
     zone: TimeZone,
     max_ticks: usize,
-    allow_sub_day: bool,
+    finest: i64,
     fixed: Option<f64>,
 ) -> Vec<Tick> {
     if zone.is_numeric() {
         return numeric_ticks(min, max, zone, max_ticks, fixed);
     }
-    let step = fixed_or_chosen(fixed, || {
-        tick_step(min, max, zone, max_ticks, allow_sub_day)
-    });
+    let step = fixed_or_chosen(fixed, || tick_step(min, max, zone, max_ticks, finest));
     let mut ticks = Vec::new();
     let mut current = step.first(min, zone);
     // The chosen step always terminates; the bound only keeps a rounding surprise from spinning.
@@ -691,15 +726,13 @@ pub(crate) fn collapsed_ticks(
     slots: &[i64],
     zone: TimeZone,
     max_ticks: usize,
-    allow_sub_day: bool,
+    finest: i64,
     fixed: Option<f64>,
 ) -> Vec<Tick> {
     let (Some(&min), Some(&max)) = (slots.first(), slots.last()) else {
         return Vec::new();
     };
-    let step = fixed_or_chosen(fixed, || {
-        tick_step(min, max, zone, max_ticks, allow_sub_day)
-    });
+    let step = fixed_or_chosen(fixed, || tick_step(min, max, zone, max_ticks, finest));
     let mut ticks: Vec<Tick> = Vec::new();
     let mut current = step.first(min, zone);
     while current <= max && ticks.len() < 64 {
@@ -746,13 +779,19 @@ fn fixed_or_chosen(fixed: Option<f64>, choose: impl FnOnce() -> Step) -> Step {
 }
 
 /// The finest step that keeps the ticks across `min..=max` within about `max_ticks`.
-fn tick_step(min: i64, max: i64, zone: TimeZone, max_ticks: usize, allow_sub_day: bool) -> Step {
+/// Where that step has no boundary inside the span, the next finer one keeps the axis from going
+/// without ticks.
+fn tick_step(min: i64, max: i64, zone: TimeZone, max_ticks: usize, finest: i64) -> Step {
     let limit = i64::try_from(max_ticks.max(2)).expect("tick counts are small");
-    STEPS
-        .into_iter()
-        .filter(|step| allow_sub_day || !step.is_sub_day())
-        .find(|step| step.exact_count(min, max, zone, limit) <= limit)
-        .unwrap_or(Step::Months(1200))
+    let mut finer = None;
+    for step in STEPS.into_iter().filter(|step| !step.is_finer_than(finest)) {
+        match step.exact_count(min, max, zone, limit) {
+            0 => return finer.unwrap_or(step),
+            count if count <= limit => return step,
+            _ => finer = Some(step),
+        }
+    }
+    Step::Months(1200)
 }
 
 fn month_index(epoch: i64, zone: TimeZone) -> i64 {
@@ -771,6 +810,13 @@ fn months_start(index: i64, zone: TimeZone) -> i64 {
         - zone.offset()
 }
 
+/// A number written in ASCII digits alone: `str::parse` would take a sign too.
+fn digits<T: std::str::FromStr>(text: &str) -> Option<T> {
+    text.bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| text.parse().ok())?
+}
+
 /// Parses an ISO 8601 date, optional time, optional offset, or a bare four-digit year, which
 /// stands for January 1st of that year. Returns Unix seconds.
 pub(crate) fn parse_iso(text: &str, zone: TimeZone) -> Option<i64> {
@@ -782,8 +828,8 @@ pub(crate) fn parse_iso(text: &str, zone: TimeZone) -> Option<i64> {
     }
     // A month such as 2026-03 stands for its first day.
     if bytes.len() == 7 && bytes[4] == b'-' {
-        let year: i64 = text.get(0..4)?.parse().ok()?;
-        let month: u32 = text.get(5..7)?.parse().ok()?;
+        let year: i64 = digits(text.get(0..4)?)?;
+        let month: u32 = digits(text.get(5..7)?)?;
         if !(1..=12).contains(&month) {
             return None;
         }
@@ -792,9 +838,9 @@ pub(crate) fn parse_iso(text: &str, zone: TimeZone) -> Option<i64> {
     if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
     }
-    let year: i64 = text.get(0..4)?.parse().ok()?;
-    let month: u32 = text.get(5..7)?.parse().ok()?;
-    let day: u32 = text.get(8..10)?.parse().ok()?;
+    let year: i64 = digits(text.get(0..4)?)?;
+    let month: u32 = digits(text.get(5..7)?)?;
+    let day: u32 = digits(text.get(8..10)?)?;
     if !(1..=12).contains(&month) || day < 1 || day > days_in_month(year, month) {
         return None;
     }
@@ -802,18 +848,19 @@ pub(crate) fn parse_iso(text: &str, zone: TimeZone) -> Option<i64> {
     let mut rest = text.get(10..).unwrap_or("");
     let mut hour = 0_u32;
     let mut minute = 0_u32;
+    let mut second = 0_u32;
     if let Some(after) = rest.strip_prefix(['T', ' ']) {
         if after.len() < 5 || after.as_bytes()[2] != b':' {
             return None;
         }
-        hour = after.get(0..2)?.parse().ok()?;
-        minute = after.get(3..5)?.parse().ok()?;
+        hour = digits(after.get(0..2)?)?;
+        minute = digits(after.get(3..5)?)?;
         if hour > 23 || minute > 59 {
             return None;
         }
         rest = &after[5..];
         if let Some(seconds) = rest.strip_prefix(':') {
-            let second: u32 = seconds.get(0..2)?.parse().ok()?;
+            second = digits(seconds.get(0..2)?)?;
             if second > 59 {
                 return None;
             }
@@ -836,7 +883,10 @@ pub(crate) fn parse_iso(text: &str, zone: TimeZone) -> Option<i64> {
 
     let days = days_from_civil(year, month, day);
     Some(
-        days * SECONDS_PER_DAY + i64::from(hour) * SECONDS_PER_HOUR + i64::from(minute) * 60
+        days * SECONDS_PER_DAY
+            + i64::from(hour) * SECONDS_PER_HOUR
+            + i64::from(minute) * 60
+            + i64::from(second)
             - offset,
     )
 }
@@ -948,8 +998,49 @@ mod tests {
     }
 
     #[test]
+    fn seconds_count_and_are_written_when_there_are_any() {
+        assert_eq!(parse_iso("2026-03-01T00:00:59Z", UTC), Some(MARCH + 59));
+        assert_eq!(parse_iso("2026-03-01T02:00:07+02:00", UTC), Some(MARCH + 7));
+        let seconds = [MARCH, MARCH + 30];
+        assert_eq!(Precision::of(seconds.into_iter(), UTC), Precision::Second);
+        assert_eq!(
+            Precision::Second.format(MARCH + 30, UTC),
+            "2026-03-01 00:00:30"
+        );
+    }
+
+    #[test]
+    fn spans_below_an_hour_have_ticks() {
+        let labels = |from: i64, to: i64, max_ticks: usize, finest: i64| -> Vec<String> {
+            ticks(MARCH + from, MARCH + to, UTC, max_ticks, finest, None)
+                .into_iter()
+                .map(|tick| tick.label)
+                .collect()
+        };
+        assert_eq!(
+            labels(5 * 60, 50 * 60, 5, 60),
+            [
+                "2026-03-01 00:10",
+                "2026-03-01 00:20",
+                "2026-03-01 00:30",
+                "2026-03-01 00:40",
+                "2026-03-01 00:50"
+            ]
+        );
+        assert_eq!(
+            labels(10, 40, 3, 1),
+            ["2026-03-01 00:00:15", "2026-03-01 00:00:30"]
+        );
+        // The six-hour step has no boundary between 13:00 and 17:00; the hourly one stays.
+        assert_eq!(labels(13 * 3_600, 17 * 3_600, 4, 60).len(), 5);
+    }
+
+    #[test]
     fn rejects_malformed_dates() {
         for text in [
+            "2026-+3-01",
+            "2026-03-01T+1:00",
+            "2026-03-01T12:00+1é1",
             "2026-3-01",
             "2026-13-01",
             "2026-02-30",
@@ -973,6 +1064,8 @@ mod tests {
         assert!(TimeZone::parse("Europe/Berlin").is_none());
         assert!(TimeZone::parse("+15:00").is_none());
         assert!(TimeZone::parse("+02:70").is_none());
+        assert!(TimeZone::parse("+-9:00").is_none());
+        assert!(TimeZone::parse("+1é1").is_none());
     }
 
     #[test]
@@ -1112,7 +1205,7 @@ mod tests {
     fn yearly_spans_use_quarterly_steps() {
         let min = parse_iso("2026-01-15", UTC).expect("date");
         let max = parse_iso("2026-12-31", UTC).expect("date");
-        let labels: Vec<String> = ticks(min, max, UTC, 8, true, None)
+        let labels: Vec<String> = ticks(min, max, UTC, 8, 60, None)
             .into_iter()
             .map(|tick| tick.label)
             .collect();
@@ -1123,7 +1216,7 @@ mod tests {
     fn monthly_spans_use_month_steps() {
         let min = parse_iso("2026-01-01", UTC).expect("date");
         let max = parse_iso("2026-08-31", UTC).expect("date");
-        let labels: Vec<String> = ticks(min, max, UTC, 8, true, None)
+        let labels: Vec<String> = ticks(min, max, UTC, 8, 60, None)
             .into_iter()
             .map(|tick| tick.label)
             .collect();
@@ -1138,13 +1231,10 @@ mod tests {
 
     #[test]
     fn short_spans_use_hour_and_day_steps() {
-        assert_eq!(ticks(MARCH, MARCH + 5 * 3_600, UTC, 8, true, None).len(), 6);
-        assert_eq!(
-            ticks(MARCH, MARCH + 6 * 86_400, UTC, 8, true, None).len(),
-            7
-        );
+        assert_eq!(ticks(MARCH, MARCH + 5 * 3_600, UTC, 8, 60, None).len(), 6);
+        assert_eq!(ticks(MARCH, MARCH + 6 * 86_400, UTC, 8, 60, None).len(), 7);
         // A five-week span falls back to whole weeks, counted from a Monday.
-        let weekly = ticks(MARCH, MARCH + 40 * 86_400, UTC, 8, true, None);
+        let weekly = ticks(MARCH, MARCH + 40 * 86_400, UTC, 8, 60, None);
         assert_eq!(weekly.len(), 6);
         assert!(
             weekly
@@ -1157,7 +1247,7 @@ mod tests {
     fn long_spans_use_year_steps_on_round_decades() {
         let min = parse_iso("1900-01-01", UTC).expect("date");
         let max = parse_iso("2199-01-01", UTC).expect("date");
-        let labels: Vec<String> = ticks(min, max, UTC, 8, true, None)
+        let labels: Vec<String> = ticks(min, max, UTC, 8, 60, None)
             .into_iter()
             .map(|tick| tick.label)
             .collect();
@@ -1166,13 +1256,13 @@ mod tests {
 
     #[test]
     fn single_timestamp_span_still_produces_ticks() {
-        assert_eq!(ticks(MARCH, MARCH, UTC, 8, true, None).len(), 1);
+        assert_eq!(ticks(MARCH, MARCH, UTC, 8, 60, None).len(), 1);
     }
 
     #[test]
     fn a_daily_series_keeps_daily_ticks() {
         // Two days of midnight observations: date labels instead of a repeated 00:00.
-        let daily = ticks(MARCH, MARCH + 2 * 86_400, UTC, 8, false, None);
+        let daily = ticks(MARCH, MARCH + 2 * 86_400, UTC, 8, SECONDS_PER_DAY, None);
         assert_eq!(daily.len(), 3);
         assert!(
             daily
@@ -1181,7 +1271,7 @@ mod tests {
         );
 
         // The same span with a time of day in the data keeps the finer steps.
-        let intraday = ticks(MARCH, MARCH + 2 * 86_400, UTC, 8, true, None);
+        let intraday = ticks(MARCH, MARCH + 2 * 86_400, UTC, 8, 60, None);
         assert!(intraday.len() > 3);
         assert!(
             intraday

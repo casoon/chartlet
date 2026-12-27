@@ -79,6 +79,13 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Bars, range bars:** on a narrow canvas long category labels give way to the plot, and values that
   would leave the canvas are left out with `value_labels_omitted`.
 - **Radar charts:** the values of rings that lie close together are thinned instead of overlapping.
+- **Time charts:** the seconds of a timestamp are no longer dropped, and spans of less than an hour
+  have time ticks.
+- **Time charts:** a malformed offset such as `+1é1` is refused instead of stopping the render.
+- **Timelines:** ticks with a time of day, the labels of close markers and the dates beside long
+  phases no longer overlap or leave the canvas; what has no room is reported. An unfinished phase is
+  never "100% done".
+- **Schema:** `time` accepts a month such as `"2026-03"`, as the CLI does.
 
 ### Security
 

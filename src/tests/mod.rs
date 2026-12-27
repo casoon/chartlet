@@ -198,10 +198,11 @@ fn placed_texts(svg: &str, class: &str) -> Vec<(f64, f64, String)> {
         .filter(|chunk| chunk.contains(&format!("class=\"{class}\"")))
         .map(|chunk| {
             let read = |name: &str| -> f64 {
-                chunk
-                    .split(&format!(" {name}=\""))
+                // Only the tag of the text itself: other elements may follow in the chunk.
+                let tag = chunk.split('>').next().expect("a tag");
+                tag.split(&format!(" {name}=\""))
                     .nth(1)
-                    .or_else(|| chunk.strip_prefix(&format!("{name}=\"")))
+                    .or_else(|| tag.strip_prefix(&format!("{name}=\"")))
                     .and_then(|rest| rest.split('"').next())
                     .expect("a coordinate")
                     .parse()

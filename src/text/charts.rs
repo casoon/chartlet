@@ -1075,9 +1075,10 @@ pub(crate) fn parliament_coalition(
     }
 }
 
-/// How much of a phase is done, as a percentage.
+/// How much of a phase is done, as a percentage; only a finished phase rounds to 100.
 pub(crate) fn percent_done(locale: Locale, progress: f64) -> String {
-    let percent = (progress * 100.0).round();
+    let highest = if progress < 1.0 { 99.0 } else { 100.0 };
+    let percent = (progress * 100.0).round().min(highest);
     match locale {
         Locale::En => format!("{percent}% done"),
         Locale::De => format!("{percent} % erledigt"),

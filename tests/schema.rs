@@ -82,6 +82,26 @@ fn invalid_specifications_are_rejected() {
 }
 
 #[test]
+fn a_time_may_be_a_year_a_month_or_a_timestamp() {
+    let validator = validator();
+    let passes = |time: &str| {
+        let spec = json!({
+            "schemaVersion": 1, "type": "time", "title": "Load",
+            "panes": [{ "layers": [{ "mark": "line", "points": [
+                { "time": time, "value": 1 }, { "time": "2027-01-01", "value": 2 }
+            ] }] }]
+        });
+        first_error(&validator, &spec).is_none()
+    };
+    for time in ["2026", "2026-03", "2026-03-01", "2026-03-01T12:00:30+02:00"] {
+        assert!(passes(time), "{time}");
+    }
+    for time in ["2026-13", "2026-3"] {
+        assert!(!passes(time), "{time}");
+    }
+}
+
+#[test]
 fn tokens_and_theme_files_match_their_schemas() {
     let validator = validator();
     let mut spec = json!({

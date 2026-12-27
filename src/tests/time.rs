@@ -841,3 +841,21 @@ fn a_long_legend_wraps_into_rows_without_overlap() {
 }
 
 // --- Candlesticks and stacked panes ---
+
+/// A time chart of one pane with the given value axis, layers and further top-level fields.
+fn pane(axis: &str, layers: &str, extra: &str) -> String {
+    format!(
+        r#"{{"schemaVersion": 1, "type": "time", "title": "Pane"{extra}, "panes": [{{"valueAxis": {{{axis}}}, "layers": [{layers}]}}]}}"#
+    )
+}
+
+#[test]
+fn seconds_place_and_name_an_observation() {
+    let layer = r#"{"mark": "line", "points": [
+        {"time": "2026-03-01T12:00:10Z", "value": 1},
+        {"time": "2026-03-01T12:00:40Z", "value": 2}]}"#;
+    let html = html_ok(&pane("", layer, ""));
+    assert!(html.contains("<th scope=\"row\">2026-03-01 12:00:10</th><td>1</td>"));
+    assert!(html.contains("<th scope=\"row\">2026-03-01 12:00:40</th><td>2</td>"));
+    assert!(html.contains("class=\"chartlet-tick\">2026-03-01 12:00:30</text>"));
+}

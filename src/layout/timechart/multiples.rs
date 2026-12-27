@@ -19,7 +19,7 @@ use crate::{
     metrics::TextMetrics,
     scene::{Element, Scene, Text, TextAnchor},
     spec::ChartSpec,
-    time::{Precision, TimeZone},
+    time::TimeZone,
 };
 
 /// The title, the legend and the shared value axis title above a small-multiples grid; returns
@@ -271,7 +271,7 @@ pub(in crate::layout) fn layout_multiples(
             zone,
             precision,
             tick_step: spec.time_axis.step,
-            sub_day: spec.observed_precision(zone) == Precision::Minute,
+            finest_step: spec.observed_precision(zone).finest_step(),
             unit: spec.axis_unit(pane_index).map(str::to_owned),
             scale: if spec.independent_axes {
                 time_scale(spec, zone, Some(pane_index))

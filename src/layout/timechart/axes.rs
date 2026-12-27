@@ -176,17 +176,15 @@ pub(super) fn push_time_ticks(
     if frame.span.0 == frame.span.1 {
         return;
     }
-    let sub_day = frame.sub_day;
+    let finest = frame.finest_step;
     let ticks = match &frame.slots {
-        Some(slots) => {
-            time::collapsed_ticks(slots, frame.zone, max_ticks, sub_day, frame.tick_step)
-        }
+        Some(slots) => time::collapsed_ticks(slots, frame.zone, max_ticks, finest, frame.tick_step),
         None => time::ticks(
             frame.span.0,
             frame.span.1,
             frame.zone,
             max_ticks,
-            sub_day,
+            finest,
             frame.tick_step,
         ),
     };

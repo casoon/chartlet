@@ -384,14 +384,17 @@ a Gantt chart, a roadmap, the course of a procedure with its deadlines.
   `invalid_rollup` for a milestone, itself or another summary): its progress is theirs, each
   weighted by its length, a phase without progress counting as not begun. It replaces `progress`
   (`conflicting_progress`).
-- **Markers** are dashed lines across all rows with their label on top: today, a deadline.
+- **Markers** are dashed lines across all rows with their label on top: today, a deadline. Labels
+  that would run into each other move to one side of their lines; one that still overlaps another
+  is reported as `label_overlap`.
 - **Arrows.** `after` names the `id`s of the items an item follows; an arrow runs from the end of
   each to the start of the item, below the bars, and turns where no bar or diamond of the rows
   between them stands: just after the item it leaves, else beside the bars in the way. Following in a circle is an error
   (`circular_dependency`); an item that starts before the one it follows ends is a warning,
   `follows_overlap`, and its arrow runs round the long way.
 - **Size.** Every item takes a row of 30 pixels; a canvas that is too low grows and says so with
-  `canvas_too_small`. With `showValues` the dates stand beside each item; on a phone (a canvas
+  `canvas_too_small`. With `showValues` the dates stand beside each item, or are left out with
+  `value_labels_omitted` where neither side has room; on a phone (a canvas
   narrower than 480 pixels) they stay in the tooltips and the table.
 - **Text alternative.** The description lists every item with its days and what it follows, then
   the marked days; the data table has one row per item with its kind, start, end, group and
