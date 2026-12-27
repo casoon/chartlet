@@ -3,6 +3,7 @@ mod annotations;
 mod bars_and_lines;
 mod basics;
 mod collapsed_gaps;
+mod diagram_canvas;
 mod diagrams;
 mod distributions;
 mod emphasis;

@@ -2,8 +2,14 @@
 //! course.
 
 use super::{
-    GRID, GROUP_HEAD, GROUP_PAD, LINE, TRACK, down, graph::Graph, measure::Model, place::Plan,
-    ports::Ports, trunks::Trunks, up,
+    GRID, GROUP_HEAD, GROUP_PAD, LINE, TRACK, down,
+    edges::{END_TEXT_GAP, end_length},
+    graph::Graph,
+    measure::Model,
+    place::Plan,
+    ports::Ports,
+    trunks::Trunks,
+    up,
 };
 use crate::layout::count;
 
@@ -26,6 +32,9 @@ pub(super) struct Gaps {
     label_room: Vec<f64>,
     /// Per gap: the room for the labels of edges that leave the layer after it against the flow.
     label_room_end: Vec<f64>,
+    /// Per gap: its least size where the texts at both ends of an edge stand in it one above the
+    /// other, in portrait.
+    end_texts: Vec<f64>,
     tracks: Vec<usize>,
     frame_after: Vec<f64>,
     frame_before: Vec<f64>,
@@ -35,6 +44,7 @@ pub(super) struct Gaps {
 }
 
 impl Gaps {
+    #[allow(clippy::too_many_lines)]
     pub(super) fn new(model: &Model, plan: &Plan, ports: &Ports, landscape: bool) -> Self {
         let graph = &model.graph;
         let layers = graph.layers.len();
@@ -42,6 +52,7 @@ impl Gaps {
         let mut pieces = Vec::new();
         let mut label_room = vec![0.0; gaps];
         let mut label_room_end = vec![0.0; gaps];
+        let mut end_texts = vec![0.0; gaps];
         let mut stacks: std::collections::BTreeMap<(usize, bool, bool), f64> =
             std::collections::BTreeMap::new();
         for (edge, chain) in graph.chains.iter().enumerate() {
@@ -64,6 +75,19 @@ impl Gaps {
                     track: None,
                 });
             }
+            let (leaving, reaching) = end_text_room(model, edge, chain.reversed, landscape);
+            let (first, final_gap) = (graph.layer[items[0]], graph.layer[items[last + 1]] - 1);
+            if landscape {
+                // Half the least gap lies between a step and the first track already.
+                let room = |text: f64| (text - model.spacing.layer_gap / 2.0).max(0.0);
+                label_room[first] = f64::max(label_room[first], room(leaving));
+                label_room_end[final_gap] = f64::max(label_room_end[final_gap], room(reaching));
+            } else if first == final_gap {
+                end_texts[first] = f64::max(end_texts[first], leaving + reaching);
+            } else {
+                end_texts[first] = f64::max(end_texts[first], leaving);
+                end_texts[final_gap] = f64::max(end_texts[final_gap], reaching);
+            }
             let lines = &model.edge_labels[edge];
             // The label of an edge that meets its step across the flow stands beside the step.
             let beside = if chain.reversed {
@@ -79,7 +103,8 @@ impl Gaps {
                     (items[0], ports.leave[edge])
                 };
                 let room = if landscape {
-                    model.edge_widths[edge] + 26.0
+                    // The label stands beyond the text at this end of the edge.
+                    model.edge_widths[edge] + 26.0 + if chain.reversed { reaching } else { leaving }
                 } else {
                     let stacked = stacks
                         .entry((node, chain.reversed, offset >= 0.0))
@@ -128,6 +153,7 @@ impl Gaps {
             pieces,
             label_room,
             label_room_end,
+            end_texts,
             tracks,
             frame_after,
             frame_before,
@@ -148,6 +174,11 @@ impl Gaps {
     /// The width of gap `gap` at scale 1.
     fn size(&self, gap: usize) -> f64 {
         up(self.raw_size(gap), GRID)
+    }
+
+    /// The least width of gap `gap`, which also holds the texts at the ends of its edges.
+    fn least(&self, gap: usize) -> f64 {
+        up(self.raw_size(gap).max(self.end_texts[gap]), GRID)
     }
 
     fn raw_size(&self, gap: usize) -> f64 {
@@ -177,7 +208,9 @@ impl Gaps {
             .sum();
         lead + self.frame_before.first().copied().unwrap_or(0.0)
             + depths
-            + self.total()
+            + (0..self.tracks.len())
+                .map(|gap| self.least(gap))
+                .sum::<f64>()
             + self.frame_after.last().copied().unwrap_or(0.0)
             + trail
     }
@@ -198,7 +231,7 @@ impl Gaps {
             plan.layers.push((at, at + depth));
             at += depth;
             if index < self.tracks.len() {
-                at += down(self.size(index) * stretch, GRID).max(self.size(index));
+                at += down(self.size(index) * stretch, GRID).max(self.least(index));
             }
         }
         at + self.frame_after.last().copied().unwrap_or(0.0) + trail
@@ -257,6 +290,23 @@ fn frame_room(model: &Model, landscape: bool) -> (Vec<f64>, Vec<f64>) {
         frame_after[layer] = f64::max(frame_after[layer], GROUP_PAD * count(closing));
     }
     (frame_before, frame_after)
+}
+
+/// How far the texts at the ends of an edge reach from their steps along the flow, for the step
+/// the layout runs it from and the one it runs to; 0 without a text.
+fn end_text_room(model: &Model, edge: usize, reversed: bool, landscape: bool) -> (f64, f64) {
+    let ends = &model.diagram.edges[edge].ends;
+    let room = |end, width: f64| {
+        if width > 0.0 {
+            // In landscape the text runs along the edge; in portrait half its line does.
+            end_length(end) + END_TEXT_GAP + if landscape { width + 4.0 } else { 6.0 }
+        } else {
+            0.0
+        }
+    };
+    let (tail, head) = model.end_widths[edge];
+    let (tail, head) = (room(ends.tail, tail), room(ends.head, head));
+    if reversed { (head, tail) } else { (tail, head) }
 }
 
 /// How deep a layer is on the main axis: as deep as its deepest step.

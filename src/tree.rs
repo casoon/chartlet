@@ -14,7 +14,9 @@ use std::{
 
 use crate::{
     DataTable,
-    diagram::{self, chip, pixels, rounded, warn_growth, warn_growth_advising, wrap},
+    diagram::{
+        self, CHIP_REACH, CHIP_SIZE, chip, pixels, rounded, warn_growth, warn_growth_advising, wrap,
+    },
     error::ChartWarning,
     flow::{Shape, focus_classes, shape},
     heat,
@@ -158,8 +160,8 @@ fn draw_all(
         DiagramOrientation::Portrait => false,
         DiagramOrientation::Landscape => true,
         DiagramOrientation::Auto => {
-            let portrait = Plan::new(spec, tree, &nodes, false, (top, margin, compact));
-            let landscape = Plan::new(spec, tree, &nodes, true, (top, margin, compact));
+            let portrait = Plan::new(spec, tree, &nodes, false, (top, margin, compact), metrics);
+            let landscape = Plan::new(spec, tree, &nodes, true, (top, margin, compact), metrics);
             diagram::prefers_landscape(
                 spec,
                 (portrait.width, portrait.height),
@@ -167,7 +169,14 @@ fn draw_all(
             )
         }
     };
-    let plan = Plan::new(spec, tree, &nodes, landscape, (top, margin, compact));
+    let plan = Plan::new(
+        spec,
+        tree,
+        &nodes,
+        landscape,
+        (top, margin, compact),
+        metrics,
+    );
     let mut elements = Vec::new();
     push_title(
         &mut elements,
@@ -370,23 +379,29 @@ fn level_rows(
     count_of_nodes: usize,
     along: impl Fn(usize) -> f64,
     landscape: bool,
+    metrics: &impl TextMetrics,
 ) -> (Vec<usize>, Vec<f64>, Vec<f64>) {
     let depths: Vec<usize> = (0..count_of_nodes).map(|node| tree.depth(node)).collect();
     let levels = depths.iter().copied().max().unwrap_or(0) + 1;
     let mut thickness = vec![0.0_f64; levels];
-    let mut linked = vec![false; levels];
+    // The widest link of every level; `None` for a level without links.
+    let mut linked: Vec<Option<f64>> = vec![None; levels];
     for node in 0..count_of_nodes {
         thickness[depths[node]] = thickness[depths[node]].max(along(node));
-        linked[depths[node]] |= tree.nodes[node].link.is_some();
+        if let Some(link) = &tree.nodes[node].link {
+            let widest = &mut linked[depths[node]];
+            *widest = Some(widest.unwrap_or(0.0).max(metrics.width(link, CHIP_SIZE)));
+        }
     }
     let mut level_start = vec![0.0; levels];
     for level in 1..levels {
-        let space = if linked[level] && landscape {
-            LINKED_COLUMN_GAP
-        } else if linked[level] {
-            LINKED_LEVEL_GAP
-        } else {
-            LEVEL_GAP
+        let space = match linked[level] {
+            // A link stands between the turn of its line, halfway, and its node.
+            Some(widest) if landscape => {
+                LINKED_COLUMN_GAP.max((2.0 * (widest + 2.0 * CHIP_REACH + 4.0)).ceil())
+            }
+            Some(_) => LINKED_LEVEL_GAP,
+            None => LEVEL_GAP,
         };
         level_start[level] = level_start[level - 1] + thickness[level - 1] + space;
     }
@@ -400,6 +415,7 @@ impl Plan {
         nodes: &[NodeBox],
         landscape: bool,
         (top, margin, compact): (f64, f64, bool),
+        metrics: &impl TextMetrics,
     ) -> Self {
         let gap = if compact {
             COMPACT_SIBLING_GAP
@@ -438,7 +454,8 @@ impl Plan {
                 cross[partner] = middle + PARTNER_GAP / 2.0 + across(partner) / 2.0;
             }
         }
-        let (depths, level_start, thickness) = level_rows(tree, nodes.len(), along, landscape);
+        let (depths, level_start, thickness) =
+            level_rows(tree, nodes.len(), along, landscape, metrics);
         let levels = thickness.len();
         let length = level_start[levels - 1] + thickness[levels - 1];
         let (low, high) = cross.iter().enumerate().fold(
@@ -1279,7 +1296,14 @@ mod tests {
         let spec: ChartSpec = serde_json::from_str(json).expect("a specification");
         let tree = tree(&spec);
         let nodes = boxes(tree, false, &BuiltinMetrics, &mut Vec::new());
-        let plan = Plan::new(&spec, tree, &nodes, landscape, (56.0, 24.0, false));
+        let plan = Plan::new(
+            &spec,
+            tree,
+            &nodes,
+            landscape,
+            (56.0, 24.0, false),
+            &BuiltinMetrics,
+        );
         let rectangles = (0..nodes.len())
             .map(|node| plan.node_box(&nodes, node))
             .collect();

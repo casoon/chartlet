@@ -95,6 +95,12 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Calendars:** with `locale: "de"`, tooltips, description and table write `01.03.2024`; the
   color key fits a narrow canvas.
 - **Schema:** `time` accepts a month such as `"2026-03"`, as the CLI does.
+- **Flow charts:** steps of one lane no longer lie on top of each other when the specification lists
+  the lanes interleaved, and a lane without steps keeps its name on a landscape canvas.
+- **Diagrams:** the canvas of flow charts, state, class and architecture diagrams holds every step
+  and frame; some were cut off at its edge.
+- **Class diagrams and trees:** cardinalities, and the links of landscape trees, no longer run under
+  a box or into the label of their relation.
 
 ### Security
 
