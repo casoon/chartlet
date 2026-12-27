@@ -280,7 +280,7 @@ pub(crate) fn layout(
     for line in &scatter.lines {
         push_line(&mut elements, line, plot, (&x, &y), metrics, warnings);
     }
-    push_fits(&mut elements, scatter, (&x, &y));
+    push_fits(&mut elements, scatter, (&x, &y), (plot.1, plot.1 + plot.3));
     let few = scatter.points.len() <= FEW;
     // Bubbles are drawn from the largest to the smallest, so that none hides another.
     let mut order: Vec<&ScatterPointSpec> = scatter.points.iter().collect();
@@ -330,11 +330,13 @@ pub(crate) fn layout(
     }
 }
 
-/// The least-squares lines, under the points, in the color of their group.
+/// The least-squares lines, under the points, in the color of their group, each cut off where it
+/// leaves the plot between `top` and `bottom`.
 fn push_fits(
     elements: &mut Vec<Element>,
     scatter: &ScatterSpec,
     (x, y): (&impl Fn(f64) -> f64, &impl Fn(f64) -> f64),
+    (top, bottom): (f64, f64),
 ) {
     if !scatter.regression {
         return;
@@ -355,11 +357,28 @@ fn push_fits(
                 .position(|known| *known == name)
                 .map_or(1, |p| p + 1)
         });
+        let end = |along: f64| {
+            (
+                x(back(scatter.x_scale, along)),
+                y(back(scatter.y_scale, at(along))),
+            )
+        };
+        let (start, stop) = (end(fit.from), end(fit.to));
+        // The line passes through the middle of its points, so a part of it is always inside.
+        let cut = |(px, py): (f64, f64), (qx, qy): (f64, f64)| {
+            let edge = py.clamp(top, bottom);
+            if (edge - py).abs() > 0.0 {
+                (px + (qx - px) * (edge - py) / (qy - py), edge)
+            } else {
+                (px, py)
+            }
+        };
+        let ((x1, y1), (x2, y2)) = (cut(start, stop), cut(stop, start));
         elements.push(Element::Line(Line {
-            x1: x(back(scatter.x_scale, fit.from)),
-            y1: y(back(scatter.y_scale, at(fit.from))),
-            x2: x(back(scatter.x_scale, fit.to)),
-            y2: y(back(scatter.y_scale, at(fit.to))),
+            x1,
+            y1,
+            x2,
+            y2,
             class: FITS[color - 1],
         }));
     }
@@ -372,17 +391,28 @@ const FITS: [&str; 4] = [
     "chartlet-sc-fit chartlet-sc-4",
 ];
 
+/// The decimals a coefficient of a fitted line is written with: three, or for a small one as many
+/// as it takes for three significant digits.
+fn coefficient_decimals(value: f64) -> u8 {
+    if value == 0.0 {
+        return 3;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let decimals = (2.0 - value.abs().log10().floor()).clamp(3.0, f64::from(u8::MAX)) as u8;
+    decimals
+}
+
 /// The fitted lines in words: slope, intercept and the share of variance they explain.
 fn fit_sentences(spec: &ChartSpec) -> String {
     let scatter = scatter(spec);
     if !scatter.regression {
         return String::new();
     }
-    let number = |value: f64| {
+    let number = |value: f64, decimals: u8| {
         format_value(
             value,
             NumberStyle {
-                decimals: Some(3),
+                decimals: Some(decimals),
                 ..spec.number_style()
             },
         )
@@ -395,9 +425,9 @@ fn fit_sentences(spec: &ChartSpec) -> String {
                 spec.locale,
                 group,
                 (
-                    number(fit.slope),
-                    number(fit.intercept),
-                    number(fit.r_squared),
+                    number(fit.slope, coefficient_decimals(fit.slope)),
+                    number(fit.intercept, coefficient_decimals(fit.intercept)),
+                    number(fit.r_squared, 3),
                 ),
                 (
                     scatter.x_scale == AxisScale::Log || scatter.y_scale == AxisScale::Log,

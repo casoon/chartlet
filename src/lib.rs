@@ -58,6 +58,7 @@ mod state;
 mod storymap;
 mod stripes;
 mod structure;
+mod sums;
 mod survival;
 mod symbols;
 mod text;

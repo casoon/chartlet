@@ -1,8 +1,8 @@
 use super::{
     LABEL_SIZE, PlotArea,
     axis::{
-        NumericScale, add_bottom_category_title, format_value, label_step, push_side_label,
-        push_stepped_category_label, warn_if_labels_thinned,
+        NumericScale, add_bottom_category_title, format_value, hits_category_labels, label_step,
+        push_side_label, push_stepped_category_label, warn_if_labels_thinned,
     },
     axis_gutter, base_elements, base_elements_with_title, count,
     labels::{LabelBox, WithReserve, boxes_overlap, label_box},
@@ -52,28 +52,26 @@ pub(super) fn layout_vertical(
     let mut elements = base_elements(spec, &scale, plot, warnings, metrics);
     add_legend(spec, dataset, plot, head, &mut elements, warnings, metrics);
     let bars = elements.len();
+    let along = |value: f64| scale.map(value, top + plot_height, top);
     let bar_and_label = |index: usize, series_index: usize, value: f64| {
         let center = left + band * (count(index) + 0.5);
         let (offset, thickness) = group.slot(series_index);
         let x = center - group.width / 2.0 + offset;
-        let value_y = scale.map(value, top + plot_height, top);
-        let content = format_value(value, spec.number_style());
+        let value_y = along(value);
+        let upper = baseline.min(value_y);
+        let bounds = spec.error_bounds(index, series_index);
+        let highest = bounds.map_or(upper, |(lower, higher)| {
+            upper.min(along(lower)).min(along(higher))
+        });
+        let reach = along(error_reach(spec, (index, series_index), value));
         (
-            (
-                x,
-                baseline.min(value_y),
-                thickness,
-                (baseline - value_y).abs(),
-            ),
+            (x, upper, thickness, (baseline - value_y).abs()),
             vertical_value_label(
                 value_y <= baseline,
                 x + thickness / 2.0,
-                scale.map(
-                    error_reach(spec, (index, series_index), value),
-                    top + plot_height,
-                    top,
-                ),
-                content,
+                (reach, highest),
+                top + plot_height,
+                format_value(value, spec.number_style()),
             ),
         )
     };
@@ -93,7 +91,7 @@ pub(super) fn layout_vertical(
                 (index, series_index),
                 (x, y, width, height),
                 (category, value),
-                (true, &|value| scale.map(value, top + plot_height, top)),
+                (true, &along),
             );
             if spec.show_values && !crowded[index] {
                 elements.push(series_text(label, dataset, series_index));
@@ -239,13 +237,24 @@ pub(super) fn layout_horizontal(
 }
 
 /// Places a value label above a bar that rises from its baseline, below one that hangs from it.
-fn vertical_value_label(rising: bool, center_x: f64, value_y: f64, content: String) -> Text {
+/// A bar that hangs down to the category labels below the plot, which ends at `bottom`, has its
+/// label above `highest`, the highest point of the bar and its error bar.
+fn vertical_value_label(
+    rising: bool,
+    center_x: f64,
+    (value_y, highest): (f64, f64),
+    bottom: f64,
+    content: String,
+) -> Text {
+    let below = value_y + 16.0;
     Text {
         x: center_x,
         y: if rising {
             value_y - 8.0
+        } else if hits_category_labels(below, bottom) {
+            highest - 8.0
         } else {
-            value_y + 16.0
+            below
         },
         class: "chartlet-value",
         anchor: TextAnchor::Middle,

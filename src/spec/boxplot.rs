@@ -145,19 +145,21 @@ impl BoxSpec {
         let reach = 1.5 * (q3 - q1);
         let (low, high) = (q1 - reach, q3 + reach);
         let inside = || sorted.iter().filter(|value| (low..=high).contains(*value));
+        // Quartiles lie between observations, so the nearest one within reach can lie inside the
+        // box; the whisker then ends at the box.
         BoxSummary {
-            min: inside().copied().next().unwrap_or(q1),
+            min: inside().copied().next().unwrap_or(q1).min(q1),
             q1,
             median,
             q3,
-            max: inside().copied().last().unwrap_or(q3),
+            max: inside().copied().last().unwrap_or(q3).max(q3),
             outliers: sorted
                 .iter()
                 .copied()
                 .filter(|value| !(low..=high).contains(value))
                 .collect(),
             count: Some(sorted.len()),
-            mean: Some(sorted.iter().sum::<f64>() / count_as_f64(sorted.len())),
+            mean: Some(crate::sums::sum(sorted.iter().copied()) / count_as_f64(sorted.len())),
         }
     }
 }

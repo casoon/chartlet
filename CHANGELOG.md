@@ -24,6 +24,29 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Charts:** in forced colors, such as the contrast themes of Windows, text, outlines and series
   stay legible instead of keeping dark text on a black page. Details:
   [Accessibility](https://casoon.github.io/chartlet/docs/guides/accessibility/).
+- **Value axis:** the values of box plots, the totals of waterfalls and the error bars of series are
+  checked against a logarithmic or exact axis like every other value, instead of being drawn
+  outside the plot. A waterfall refuses a logarithmic axis, which never finished rendering.
+- **Bars:** bars colored by group are drawn on a logarithmic axis.
+- **Bars:** a zoomed view draws the error bars of its own categories, and a series with too few values
+  in a stack with `valueAxis.step` is refused instead of stopping the render.
+- **Bars, waterfalls:** the value label of a bar that reaches down to the category labels stands
+  above the bar instead of on top of them; the same goes for the total of a negative stack.
+- **Stacked bars, waterfalls:** totals that cancel out read `0` instead of a tiny remainder.
+- **Stacked bars:** shares of a percent stack are written with at most one decimal and follow
+  `valueAxis.decimals`.
+- **Numbers:** whole numbers of more than twelve digits keep all of them, and ticks of a logarithmic
+  axis below 0.000001 no longer read `0.000000`.
+- **Box plots:** a whisker never ends inside its box, so the minimum is never above the first quartile.
+- **Survival curves:** the median is the time at which exactly half are left, where it could be one
+  event late; in German, small p values have a decimal comma.
+- **Scatter plots:** the fitted line, its r² and its description are right for very small numbers,
+  and the line ends at the edge of the plot.
+- **Heatmaps:** the key of a diverging scale gives the ends of the scale, not the smallest and
+  largest value.
+- **Waffles:** parts that add up to the total are accepted where rounding made their sum larger.
+- **Treemaps:** very small items stay visible instead of getting a negative width.
+- **Parliaments:** seat numbers beyond any count are refused instead of overflowing.
 - **Plans:** the legend of the phases has the size and color of every other legend, also in the
   dark theme.
 - **Stylesheet:** with `styles: "external"`, layer stacks and plans are no longer drawn in black, and

@@ -121,6 +121,12 @@ pub(crate) fn warn_if_labels_thinned(
     }
 }
 
+/// Whether a value label with its baseline at `y` would run into the category labels below a plot
+/// that ends at `bottom`: their first baseline is 24 pixels below it.
+pub(crate) fn hits_category_labels(y: f64, bottom: f64) -> bool {
+    y > bottom + 24.0 - LABEL_LINE
+}
+
 /// Draws the label of a category below a plot whose categories run horizontally, centered at
 /// `x` with its first baseline at `y`, on up to two lines, see [`label_lines`].
 pub(crate) fn push_category_label(
@@ -263,10 +269,16 @@ pub(crate) fn format_tick(value: f64, step: f64, start: f64, style: NumberStyle)
     )
 }
 
+/// The largest whole number up to which every whole number is exact.
+const EXACT_INTEGERS: f64 = 9_007_199_254_740_992.0;
+
 /// Removes binary floating-point noise (`0.07 * 100`, `0.1 + 0.2`) by keeping 12 significant
-/// digits, and normalizes `-0.0`. Rust's float formatting does not depend on the platform, so
-/// the result stays deterministic.
+/// digits, and normalizes `-0.0`; an exact whole number keeps all of its digits. Rust's float
+/// formatting does not depend on the platform, so the result stays deterministic.
 fn tidy(value: f64) -> f64 {
+    if value.fract() == 0.0 && value.abs() <= EXACT_INTEGERS {
+        return value + 0.0;
+    }
     let rounded: f64 = format!("{value:.11e}")
         .parse()
         .expect("a formatted float parses back");
@@ -392,7 +404,7 @@ impl NumericScale {
         // A power of ten below one needs a decimal for each step down: 0.1, 0.01.
         let mut decimals = 0_u8;
         let mut scaled = value;
-        while scaled < 1.0 - 1e-9 && decimals < 6 {
+        while scaled < 1.0 - 1e-9 && decimals < u8::MAX {
             scaled *= 10.0;
             decimals += 1;
         }

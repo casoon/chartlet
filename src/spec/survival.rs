@@ -141,7 +141,8 @@ impl SurvivalGroupSpec {
         }
         let median = steps
             .iter()
-            .find(|step| step.survival <= 0.5)
+            // A product of shares that is one half can come out a rounding error above it.
+            .find(|step| step.survival <= 0.5 + 1e-9)
             .map(|step| step.time);
         KmCurve {
             steps,

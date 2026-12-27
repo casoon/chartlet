@@ -3,7 +3,10 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::{AxisScale, ChartSpec, MAX_SERIES, validate_number, validate_text};
-use crate::error::{ChartError, ChartWarning};
+use crate::{
+    error::{ChartError, ChartWarning},
+    sums::settle,
+};
 
 /// The most points one scatter plot draws, and the most lines.
 pub(crate) const MAX_POINTS: usize = 5000;
@@ -426,21 +429,37 @@ fn fit(points: &[(f64, f64)]) -> Option<Fit> {
     let sxx: f64 = points.iter().map(|p| (p.0 - mean_x).powi(2)).sum();
     let syy: f64 = points.iter().map(|p| (p.1 - mean_y).powi(2)).sum();
     let sxy: f64 = points.iter().map(|p| (p.0 - mean_x) * (p.1 - mean_y)).sum();
-    if sxx <= f64::EPSILON {
+    let range = |pick: fn(&(f64, f64)) -> f64| {
+        points
+            .iter()
+            .map(pick)
+            .fold((f64::MAX, f64::MIN), |(low, high), value| {
+                (low.min(value), high.max(value))
+            })
+    };
+    let (from, to) = range(|p| p.0);
+    let (lowest, highest) = range(|p| p.1);
+    // Spread is judged by the values themselves: their squares can be as small as the values are.
+    if from >= to {
         return None;
     }
-    let slope = sxy / sxx;
+    let flat = lowest >= highest;
+    // Rounding errors of a flat line or of one through the origin are no slope and no intercept.
+    let slope = if flat {
+        0.0
+    } else {
+        settle(sxy, (sxx * syy).sqrt()) / sxx
+    };
     Some(Fit {
         slope,
-        intercept: mean_y - slope * mean_x,
-        r_squared: if syy <= f64::EPSILON {
-            1.0
-        } else {
-            sxy * sxy / (sxx * syy)
-        },
+        intercept: settle(
+            mean_y - slope * mean_x,
+            mean_y.abs().max((slope * mean_x).abs()),
+        ),
+        r_squared: if flat { 1.0 } else { sxy * sxy / (sxx * syy) },
         count: points.len(),
-        from: points.iter().map(|p| p.0).fold(f64::MAX, f64::min),
-        to: points.iter().map(|p| p.0).fold(f64::MIN, f64::max),
+        from,
+        to,
     })
 }
 

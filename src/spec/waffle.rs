@@ -198,7 +198,8 @@ impl ChartSpec {
         if let Some(total) = waffle.total {
             validate_number(total, "/waffle/total")?;
             let sum: f64 = waffle.parts.iter().map(|part| part.value).sum();
-            if total < sum {
+            // Parts that add up to the total can come out a rounding error above it.
+            if sum - total > 1e-9 * sum {
                 return Err(ChartError::new(
                     "invalid_total",
                     "/waffle/total",

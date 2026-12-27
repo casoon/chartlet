@@ -202,7 +202,9 @@ pub(crate) fn layout(
     } in placed
     {
         let item = &tree.nodes[node];
-        let (rx, ry, rw, rh) = (x + GAP / 2.0, y + GAP / 2.0, w - GAP, h - GAP);
+        // An item too small for the gap around it stays visible as a sliver in the middle of its area.
+        let (rw, rh) = ((w - GAP).max(1.0), (h - GAP).max(1.0));
+        let (rx, ry) = (x + (w - rw) / 2.0, y + (h - rh) / 2.0);
         let parent = !item.children.is_empty();
         elements.push(Element::Rect(Rect {
             x: rx,

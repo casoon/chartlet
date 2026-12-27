@@ -796,6 +796,10 @@ impl ChartSpec {
                 .map(|s| {
                     let mut series = s.clone();
                     series.values = s.values[from..=to].to_vec();
+                    if !s.lower.is_empty() {
+                        series.lower = s.lower[from..=to].to_vec();
+                        series.upper = s.upper[from..=to].to_vec();
+                    }
                     series
                 })
                 .collect();

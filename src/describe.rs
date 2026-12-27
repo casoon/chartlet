@@ -167,11 +167,12 @@ fn describe_stack(spec: &ChartSpec, dataset: &Dataset, show: &impl Fn(f64) -> St
                 .iter()
                 .enumerate()
                 .map(|(index, category)| {
-                    let total = dataset
-                        .series
-                        .iter()
-                        .filter_map(|series| series.values[index])
-                        .sum::<f64>();
+                    let total = crate::sums::sum(
+                        dataset
+                            .series
+                            .iter()
+                            .filter_map(|series| series.values[index]),
+                    );
                     (total, category.as_str())
                 })
                 .collect();

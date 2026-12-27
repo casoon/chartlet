@@ -8,8 +8,8 @@ use crate::{
     error::ChartWarning,
     layout::{
         LABEL_SIZE, NumericScale, PlotArea, WithReserve, add_bottom_category_title, base_elements,
-        base_elements_with_title, count, format_value, horizontal_title, push_category_label,
-        push_side_label, title_extra, warn_if_labels_omitted,
+        base_elements_with_title, count, format_value, hits_category_labels, horizontal_title,
+        push_category_label, push_side_label, title_extra, warn_if_labels_omitted,
     },
     metrics::TextMetrics,
     scene::{Element, Line, Rect, Scene, Text, TextAnchor},
@@ -253,14 +253,16 @@ fn layout_vertical(
         );
         let content = written(spec, bar);
         if metrics.width(&content, LABEL_SIZE) <= band - 4.0 {
-            // Beyond the end of the bar in the direction of its change.
-            let falling = bar.to < bar.from;
+            // Beyond the end of the bar in the direction of its change; above a bar that falls to
+            // the category labels.
+            let below = along(bar.to) + 16.0;
+            let falling = bar.to < bar.from && !hits_category_labels(below, plot.top + plot.height);
             elements.push(Element::Text(Text {
                 x: center,
                 y: if falling {
-                    along(bar.to) + 16.0
+                    below
                 } else {
-                    along(bar.to) - 8.0
+                    along(bar.from).min(along(bar.to)) - 8.0
                 },
                 class: "chartlet-value",
                 anchor: TextAnchor::Middle,

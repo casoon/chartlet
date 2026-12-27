@@ -99,7 +99,8 @@ and the data table carry the values.
 With `categories` and `series`, `"stack": "normal"` stacks the series of each category into one
 bar instead of setting them side by side: positive values stack upward from zero, negative ones
 downward, and the total is written beyond each stack. `"stack": "percent"` shows each category as
-100 %, every segment a share of the category's total; its values must be zero or more. A segment
+100 %, every segment a share of the category's total, written with at most one decimal or with
+`valueAxis.decimals`; its values must be zero or more. A segment
 carries its value or share inside when it fits, and every segment keeps its tooltip. The
 description names the highest and lowest total; the data table lists the values as given.
 
@@ -424,7 +425,8 @@ step, from revenue to profit, from a budget to its spending.
   value it names must be the running total (`total_mismatch`). A dashed line carries the total
   from one bar to the next.
 - **Orientation** is vertical by default; `"orientation": "horizontal"` lays the steps on their
-  side. The `valueAxis` applies as on a bar chart.
+  side. The `valueAxis` applies as on a bar chart, except that it is never logarithmic: a total is
+  measured from zero.
 - **Text alternative.** The description gives the end result, the biggest rise and the biggest
   fall; the table lists every step with its kind, its change and the total after it. 2–40 steps
   with unique labels.
@@ -684,7 +686,8 @@ weekday and hour, or who may do what.
   the largest, and is written into its cell where it fits, in a text color that keeps at least
   4.5:1 against the fill. `"scale": "diverging"` has seven steps, two hues parted at `midpoint`
   (0 by default), for values above and below a reference. A key below the grid names what the
-  values are and gives both ends, and the midpoint of a diverging scale.
+  values are and gives both ends, and the midpoint of a diverging scale, whose ends lie as far
+  from the midpoint as the farthest value.
 - **Categories.** List `categories` (up to four) and let every cell name one instead of a value,
   for example `read`, `write` and `none` in a permission matrix. A category has a palette color
   and a symbol — circle, square, triangle, diamond — so that color is never the only cue.

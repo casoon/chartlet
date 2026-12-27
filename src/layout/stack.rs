@@ -9,12 +9,13 @@ use std::fmt::Write as _;
 use super::{
     LABEL_SIZE, PlotArea,
     axis::{
-        NumericScale, add_bottom_category_title, format_value, label_step, push_side_label,
-        push_stepped_category_label, warn_if_labels_thinned,
+        NumericScale, add_bottom_category_title, format_value, hits_category_labels, label_step,
+        push_side_label, push_stepped_category_label, warn_if_labels_thinned,
     },
     axis_gutter,
     bar::label_gutter,
     base_elements_with_title, count,
+    labels::WithReserve,
     legend::{add_legend, legend_space},
     plot_margin, series_bar_class,
     title::{horizontal_title, title_extra},
@@ -25,7 +26,8 @@ use crate::{
     metrics::TextMetrics,
     reference,
     scene::{Element, Rect, Scene, Text, TextAnchor},
-    spec::{ChartSpec, Dataset, Orientation, Stack, ValueAxisSpec},
+    spec::{ChartSpec, Dataset, NumberStyle, Orientation, Stack, ValueAxisSpec},
+    sums,
 };
 
 /// One segment of a stack: where it starts and ends on the value axis, and the value it stands
@@ -78,19 +80,17 @@ fn segments(spec: &ChartSpec, dataset: &Dataset) -> Vec<Vec<Option<Segment>>> {
 
 /// The total of a category, and where its stack ends in the direction of the total.
 fn total(stack: &[Option<Segment>]) -> (f64, f64) {
-    let total: f64 = stack.iter().flatten().map(|segment| segment.value).sum();
-    let end = stack
+    let total = sums::sum(stack.iter().flatten().map(|segment| segment.value));
+    (total, end_toward(stack, total >= 0.0))
+}
+
+/// Where a stack ends in the direction of its positive or its negative values; zero without any.
+fn end_toward(stack: &[Option<Segment>], positive: bool) -> f64 {
+    stack
         .iter()
         .flatten()
         .map(|segment| segment.end)
-        .fold(0.0, |end: f64, value| {
-            if total >= 0.0 {
-                end.max(value)
-            } else {
-                end.min(value)
-            }
-        });
-    (total, end)
+        .fold(0.0, if positive { f64::max } else { f64::min })
 }
 
 /// Where the stacks of a chart sit: the plot, the band of each category and the scale along
@@ -104,9 +104,15 @@ struct Frame {
 }
 
 impl Frame {
-    /// The pixel position of a value along the stacks.
+    /// The pixel position of a value along the stacks. Zero is where they start: bars colored by
+    /// group, which are drawn as stacks of one segment, start at the bottom of a logarithmic axis.
     fn along(&self, value: f64) -> f64 {
         let plot = self.plot;
+        let value = if value == 0.0 {
+            self.scale.base()
+        } else {
+            value
+        };
         if self.vertical {
             self.scale.map(value, plot.top + plot.height, plot.top)
         } else {
@@ -247,6 +253,7 @@ pub(super) fn layout(
                 &frame,
                 index,
                 &stacks[index],
+                metrics,
             )));
         }
         let path = dataset.category_path(index);
@@ -289,6 +296,21 @@ pub(super) fn layout(
     }
 }
 
+/// A share of a percent stack: with the decimals of the value axis, or without a declared number
+/// with one decimal where it needs one.
+fn share_text(spec: &ChartSpec, share: f64) -> String {
+    let decimals = spec.value_axis.decimals;
+    let share = match decimals {
+        Some(_) => share,
+        None => (share * 1000.0).round() / 1000.0,
+    };
+    let style = NumberStyle {
+        decimals,
+        ..spec.axis_style()
+    };
+    format_value(share, style)
+}
+
 /// Draws one segment with its tooltip and, when it fits inside, its value or share; returns
 /// whether a label had to be left out.
 fn push_segment(
@@ -306,7 +328,7 @@ fn push_segment(
     }
     let percent = spec.stack == Some(Stack::Percent);
     let style = spec.number_style();
-    let share = format_value(segment.end - segment.start, spec.axis_style());
+    let share = share_text(spec, segment.end - segment.start);
     let mut text = tooltip(
         &dataset.categories[index],
         segment.value,
@@ -357,13 +379,32 @@ fn push_segment(
     !fits
 }
 
-/// The total of a stack by value, beyond the end of the stack in the direction of the total.
-fn total_label(spec: &ChartSpec, frame: &Frame, index: usize, stack: &[Option<Segment>]) -> Text {
+/// The total of a stack by value, beyond the end of the stack in the direction of the total. A
+/// negative total that would run into the category labels stands beyond the other end.
+fn total_label(
+    spec: &ChartSpec,
+    frame: &Frame,
+    index: usize,
+    stack: &[Option<Segment>],
+    metrics: &impl TextMetrics,
+) -> Text {
     let (total, end) = total(stack);
     let end = frame.along(end);
     let center = frame.center(index);
     let content = format_value(total, spec.number_style());
-    let forward = total >= 0.0;
+    let plot = frame.plot;
+    let blocked = total < 0.0
+        && if frame.vertical {
+            hits_category_labels(end + 16.0, plot.top + plot.height)
+        } else {
+            end - 8.0 - WithReserve(metrics).width(&content, LABEL_SIZE) < plot.left
+        };
+    let end = if blocked {
+        frame.along(end_toward(stack, true))
+    } else {
+        end
+    };
+    let forward = total >= 0.0 || blocked;
     if frame.vertical {
         Text {
             x: center,

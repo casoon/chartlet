@@ -264,3 +264,53 @@ fn parliaments_are_validated_by_name() {
         assert_eq!((error.code, error.path.as_str()), (code, path), "{from}");
     }
 }
+
+#[test]
+fn a_waffle_takes_the_sum_of_its_parts_as_its_total() {
+    for (values, total) in [([0.56, 0.34, 0.1], "1"), ([0.1, 0.1, 0.1], "0.3")] {
+        let parts: Vec<String> = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| format!(r#"{{"label": "P{index}", "value": {value}}}"#))
+            .collect();
+        let spec = format!(
+            r#"{{"schemaVersion": 1, "type": "waffle", "title": "T", "waffle": {{"total": {total}, "parts": [{}]}}}}"#,
+            parts.join(",")
+        );
+        assert!(!html_ok(&spec).contains("Rest"), "{total}");
+    }
+}
+
+#[test]
+fn a_tiny_item_of_a_treemap_stays_visible() {
+    for items in [
+        r#"{"label": "A", "value": 1000000}, {"label": "B", "value": 1}"#,
+        r#"{"label": "A", "value": 1000}, {"label": "B", "children": [{"label": "C", "value": 1}, {"label": "D", "value": 1}]}"#,
+    ] {
+        let spec = format!(
+            r#"{{"schemaVersion": 1, "type": "treemap", "title": "T", "treemap": {{"items": [{items}]}}}}"#
+        );
+        let svg = render_ok(&spec).content;
+        for side in ["width=\"", "height=\""] {
+            for rect in svg
+                .split("<rect ")
+                .filter(|rect| rect.contains("chartlet-tm-"))
+            {
+                let length = rect
+                    .split(side)
+                    .nth(1)
+                    .and_then(|rest| rest.split('"').next());
+                assert!(length.unwrap().parse::<f64>().unwrap() >= 1.0, "{rect}");
+            }
+        }
+    }
+}
+
+#[test]
+fn seats_beyond_any_number_are_refused() {
+    let spec = PARLIAMENT.replace(r#""seats": 40"#, r#""seats": 4294967295"#);
+    assert_eq!(
+        render_err(&spec),
+        ("too_many_data_points", "/parliament/parties".to_owned())
+    );
+}

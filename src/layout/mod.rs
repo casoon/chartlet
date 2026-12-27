@@ -17,7 +17,8 @@ use crate::{
 };
 pub(crate) use annotation::{marker_position, measure_extent, zone_extent};
 pub(crate) use axis::{
-    NumericScale, add_bottom_category_title, format_value, push_category_label, push_side_label,
+    NumericScale, add_bottom_category_title, format_value, hits_category_labels,
+    push_category_label, push_side_label,
 };
 use bar::{layout_horizontal, layout_vertical};
 pub(crate) use labels::WithReserve;

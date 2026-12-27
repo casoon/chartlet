@@ -426,3 +426,108 @@ fn sizes_are_validated_by_name() {
         ("option_not_supported", "/scatter/sizeTitle".to_owned())
     );
 }
+
+#[test]
+fn a_fitted_line_does_not_depend_on_the_size_of_its_numbers() {
+    let spec = |points: &str| {
+        format!(
+            r#"{{"schemaVersion": 1, "type": "scatter", "title": "Fit", "width": 640, "height": 360,
+                "scatter": {{"regression": true, "points": [{points}]}}}}"#
+        )
+    };
+    // The same four points, r² = 0.2, in units a billion times apart.
+    for unit in ["", "e-9"] {
+        let points: Vec<String> = [(1, 1), (2, 3), (3, 1), (4, 3)]
+            .iter()
+            .map(|(x, y)| format!(r#"{{"x": {x}{unit}, "y": {y}{unit}}}"#))
+            .collect();
+        let html = html_ok(&spec(&points.join(",")));
+        assert!(html.contains("+ 0.400 x, r² = 0.200."), "{unit}: {html}");
+    }
+    let shallow = html_ok(&spec(
+        r#"{"x": 0, "y": 1}, {"x": 1000, "y": 1.2}, {"x": 2000, "y": 1.4}"#,
+    ));
+    assert!(shallow.contains("y = 1.000 + 0.000200 x"), "{shallow}");
+    let flat = html_ok(&spec(
+        r#"{"x": 0.1, "y": 0.3}, {"x": 0.2, "y": 0.3}, {"x": 0.4, "y": 0.3}"#,
+    ));
+    assert!(flat.contains("y = 0.300 + 0.000 x, r² = 1.000."), "{flat}");
+}
+
+#[test]
+fn a_fitted_line_ends_at_the_edge_of_the_plot() {
+    let spec = r#"{"schemaVersion": 1, "type": "scatter", "title": "Fit", "width": 640, "height": 360,
+        "scatter": {"regression": true, "yRange": [0, 10], "points": [
+            {"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 2, "y": 0}, {"x": 3, "y": 10}, {"x": 4, "y": 10}]}}"#;
+    let svg = render_ok(spec).content;
+    let read = |line: &str, name: &str| -> f64 {
+        line.split(&format!("{name}=\""))
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("a coordinate")
+            .parse()
+            .expect("a number")
+    };
+    let lines = |class: &str| -> Vec<&str> {
+        svg.split("<line ")
+            .skip(1)
+            .filter(|line| line.contains(class))
+            .collect()
+    };
+    let grid: Vec<f64> = lines("chartlet-grid")
+        .into_iter()
+        .chain(lines("chartlet-zero"))
+        .flat_map(|line| [read(line, "y1"), read(line, "y2")])
+        .collect();
+    let (top, bottom) = (
+        grid.iter().copied().fold(f64::MAX, f64::min),
+        grid.iter().copied().fold(f64::MIN, f64::max),
+    );
+    let fit = lines("chartlet-sc-fit")[0];
+    for y in [read(fit, "y1"), read(fit, "y2")] {
+        assert!(
+            y >= top - 0.01 && y <= bottom + 0.01,
+            "{y} outside {top} to {bottom}"
+        );
+    }
+}
+
+#[test]
+fn the_median_survival_is_the_time_at_which_half_are_left() {
+    for count in [10_u32, 24, 30, 100] {
+        let observations: Vec<String> = (1..=count)
+            .map(|time| format!(r#"{{"time": {time}}}"#))
+            .collect();
+        let spec = format!(
+            r#"{{"schemaVersion": 1, "type": "survival", "title": "T", "survival": {{"groups": [{{"label": "A", "observations": [{}]}}]}}}}"#,
+            observations.join(",")
+        );
+        let curve = ChartSpec::from_json(&spec)
+            .unwrap()
+            .survival
+            .unwrap()
+            .groups[0]
+            .curve();
+        assert_eq!(curve.median, Some(f64::from(count / 2)), "{count}");
+    }
+}
+
+#[test]
+fn a_small_p_value_is_written_in_the_language_of_the_chart() {
+    let group = |label: &str, from: u32| {
+        let observations: Vec<String> = (from..from + 20)
+            .map(|time| format!(r#"{{"time": {time}}}"#))
+            .collect();
+        format!(
+            r#"{{"label": "{label}", "observations": [{}]}}"#,
+            observations.join(",")
+        )
+    };
+    let spec = format!(
+        r#"{{"schemaVersion": 1, "type": "survival", "title": "T", "survival": {{"logRank": true, "groups": [{}, {}]}}}}"#,
+        group("A", 1),
+        group("B", 100)
+    );
+    assert!(html_ok(&spec).contains("p &lt; 0.001"));
+    assert!(html_ok(&german(&spec, "survival")).contains("p &lt; 0,001"));
+}
