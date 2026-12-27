@@ -531,7 +531,12 @@ fn a_zoom_window_cuts_zones_and_leaves_out_those_it_misses() {
         .content;
     // Both zones in the first window, only the wide one in the second.
     assert_eq!(html.matches("class=\"chartlet-zone\"").count(), 3);
-    assert!(html.contains("<title>Wide: 2026-03-02 to 2026-03-03</title>"));
+    // The drawing ends at the window; the zone keeps its own dates.
+    assert_eq!(
+        html.matches("<title>Wide: 2026-02-20 to 2026-03-10</title>")
+            .count(),
+        2
+    );
 }
 
 #[test]

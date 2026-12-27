@@ -125,6 +125,24 @@ fn a_calendar_has_a_cell_for_every_day_and_leaves_gaps_empty() {
 }
 
 #[test]
+fn the_color_key_of_a_narrow_calendar_stays_on_the_canvas() {
+    let narrow = calendar("months", DAYS).replace("\"title\"", "\"width\": 240, \"title\"");
+    let svg = render_ok(&narrow).content;
+    let labels = placed_texts(&svg, "chartlet-tick");
+    let key = &labels[labels.len() - 3..];
+    assert_eq!((key[0].0, key[2].0), (16.0, 224.0), "{key:?}");
+}
+
+#[test]
+fn a_german_calendar_writes_its_days_in_the_german_form() {
+    let html = html_ok(&german(&calendar("months", DAYS), "calendar"));
+    assert!(html.contains("<title>01.01.2024: −2</title>"));
+    assert!(html.contains("Niedrigster Wert: −2 (01.01.2024). Höchster Wert: 4 (29.02.2024)."));
+    assert!(html.contains("<th scope=\"row\">29.02.2024</th><td>4</td>"));
+    assert!(!html.contains("2024-"));
+}
+
+#[test]
 fn calendar_days_are_validated_by_name() {
     for (days, code, path) in [
         (

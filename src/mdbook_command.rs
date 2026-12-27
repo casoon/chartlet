@@ -243,7 +243,7 @@ fn replace_fences(
         if language == "chartlet" {
             let html = render(&body, meta, index + 1).map_err(Failure::from)?;
             // A blank line ends the HTML block, so the Markdown after it is read as Markdown.
-            output.push_str(&html);
+            output.push_str(&without_blank_lines(&html));
             output.push_str("\n\n");
         } else {
             output.push_str(line);
@@ -252,6 +252,20 @@ fn replace_fences(
         }
     }
     Ok(output)
+}
+
+/// The HTML with the line break of every blank line, such as one between two paragraphs of a
+/// description, written as a character reference: a blank line would end the HTML block early.
+fn without_blank_lines(html: &str) -> String {
+    let mut output = String::with_capacity(html.len());
+    for line in html.split_inclusive('\n') {
+        output.push_str(if line.trim().is_empty() {
+            "&#10;"
+        } else {
+            line
+        });
+    }
+    output
 }
 
 /// The fence a line opens, as its character and length, and the info string after it.
@@ -294,6 +308,18 @@ mod tests {
         assert_eq!(
             replace(content),
             "# Title\n\n<chart line=3 meta=\"id=a\">{}</chart>\n\nText\n\n~~~js\n```chartlet\n~~~\n"
+        );
+    }
+
+    #[test]
+    fn a_blank_line_inside_a_chart_does_not_end_its_html_block() {
+        assert_eq!(
+            without_blank_lines("<desc>One.\n\n \nTwo.</desc>"),
+            "<desc>One.\n&#10;&#10;Two.</desc>"
+        );
+        assert_eq!(
+            replace("```chartlet\nOne.\n\nTwo.\n```\nText\n"),
+            "<chart line=1 meta=\"\">One.\n&#10;Two.</chart>\n\nText\n"
         );
     }
 

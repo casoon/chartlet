@@ -3,6 +3,7 @@
 //! megabytes, stand side by side.
 
 use crate::{
+    diagram::{pixels, warn_growth_advising},
     error::ChartWarning,
     metrics::TextMetrics,
     scene::{Element, Rect, Text, TextAnchor},
@@ -10,17 +11,45 @@ use crate::{
 };
 
 use super::{
-    LABEL_SIZE, NumericScale, PANEL_MARGIN, PlotArea, count, push_side_label, push_value_ticks,
+    LABEL_SIZE, NumericScale, PANEL_MARGIN, PlotArea, count, fit_text, push_side_label,
+    push_value_ticks,
     timechart::{MULTIPLES_MARGIN, multiples_header, panel_heads, push_panel_head},
     tooltip, warn_if_labels_omitted,
 };
 use crate::scene::Scene;
 
-/// Room below a panel's bars for the ticks of its value axis and its unit.
+/// Room below a panel's bars for the ticks of its value axis, its title and its unit.
 const TICKS_BELOW: f64 = 52.0;
 /// The widest the bars of a panel get, and the share of its row they take.
 const MAX_BAR: f64 = 30.0;
 const BAR_SHARE: f64 = 0.66;
+/// The least width of a panel's plot; the canvas grows to hold it.
+const MIN_PANEL: f64 = 40.0;
+
+/// The title of a panel's value axis under its ticks, with the unit, or whichever it has.
+fn push_axis_title(
+    spec: &ChartSpec,
+    pane_index: usize,
+    plot: PlotArea,
+    elements: &mut Vec<Element>,
+    warnings: &mut Vec<ChartWarning>,
+    metrics: &impl TextMetrics,
+) {
+    let axis = &spec.panes[pane_index].value_axis;
+    let text = match (&axis.title, &axis.unit) {
+        (Some(title), Some(unit)) => format!("{title} ({unit})"),
+        (Some(text), None) | (None, Some(text)) => text.clone(),
+        (None, None) => return,
+    };
+    let path = format!("/panes/{pane_index}/valueAxis/title");
+    elements.push(Element::Text(Text {
+        x: plot.left + plot.width / 2.0,
+        y: plot.top + plot.height + 44.0,
+        class: "chartlet-axis-title",
+        anchor: TextAnchor::Middle,
+        content: fit_text(&text, plot.width, LABEL_SIZE, metrics, warnings, &path),
+    }));
+}
 
 /// The bars of one panel with the category names at its left and, when asked for, the values at
 /// their ends; whether a value label had to be left out.
@@ -30,7 +59,7 @@ fn push_bars(
     pane_index: usize,
     scale: &NumericScale,
     plot: PlotArea,
-    (cell_right, gutter): (f64, f64),
+    (cell_right, gutter, show_values): (f64, f64, bool),
     elements: &mut Vec<Element>,
     warnings: &mut Vec<ChartWarning>,
     metrics: &impl TextMetrics,
@@ -67,7 +96,7 @@ fn push_bars(
             style_index: None,
             tooltip: Some(tooltip(category, value, style, pane.title.as_deref())),
         }));
-        if spec.show_values {
+        if show_values {
             let content = super::format_value(value, style);
             let reach = metrics.width(&content, LABEL_SIZE);
             let (x, anchor) = if value >= 0.0 {
@@ -108,7 +137,7 @@ pub(super) fn layout_panel_bars(
     let mut elements = Vec::new();
     let grid_top = multiples_header(spec, &mut elements, warnings, metrics);
     let grid_bottom = height - 12.0;
-    let cell_width = (width - 2.0 * MULTIPLES_MARGIN) / count(columns);
+    let mut cell_width = (width - 2.0 * MULTIPLES_MARGIN) / count(columns);
     let cell_height = (grid_bottom - grid_top) / count(rows);
     let dataset = spec.bar_multiples_dataset();
     // Every panel names its categories at its left: as wide as the longest name, within reason.
@@ -137,10 +166,17 @@ pub(super) fn layout_panel_bars(
     } else {
         0.0
     };
-    let plot_width = cell_width - gutter - f64::from(PANEL_MARGIN) - label_room;
+    // Narrow panels leave the values out, and the canvas grows before a plot turns inside out.
+    let bare = gutter + f64::from(PANEL_MARGIN);
+    let show_values = spec.show_values && cell_width - bare - label_room >= MIN_PANEL;
+    let label_room = if show_values { label_room } else { 0.0 };
+    cell_width = cell_width.max(bare + MIN_PANEL);
+    let page_width = width.max(2.0 * MULTIPLES_MARGIN + cell_width * count(columns));
+    warn_growth_advising(spec, (page_width, height), "use fewer columns", warnings);
+    let plot_width = cell_width - bare - label_room;
     let (heads, head_height, title_lines) = panel_heads(spec, plot_width, warnings, metrics);
     let plot_height = cell_height - head_height - TICKS_BELOW;
-    let mut omitted = false;
+    let mut omitted = spec.show_values && !show_values;
 
     for (pane_index, head) in heads.iter().enumerate() {
         let pane = &spec.panes[pane_index];
@@ -162,15 +198,7 @@ pub(super) fn layout_panel_bars(
             &pane.value_axis,
         );
         push_panel_head(head, title_lines, plot, cell_top, &mut elements);
-        if let Some(unit) = &pane.value_axis.unit {
-            elements.push(Element::Text(Text {
-                x: plot.left + plot.width / 2.0,
-                y: plot.top + plot.height + 44.0,
-                class: "chartlet-axis-title",
-                anchor: TextAnchor::Middle,
-                content: unit.clone(),
-            }));
-        }
+        push_axis_title(spec, pane_index, plot, &mut elements, warnings, metrics);
         push_value_ticks(&mut elements, &panel, &scale, plot, metrics);
 
         omitted |= push_bars(
@@ -178,7 +206,7 @@ pub(super) fn layout_panel_bars(
             pane_index,
             &scale,
             plot,
-            (cell_left + cell_width, gutter),
+            (cell_left + cell_width, gutter, show_values),
             &mut elements,
             warnings,
             metrics,
@@ -194,7 +222,7 @@ pub(super) fn layout_panel_bars(
     }
 
     Scene {
-        width: spec.width,
+        width: pixels(page_width),
         height: spec.height,
         elements,
     }

@@ -188,3 +188,34 @@ fn dumbbells_and_sorting_are_validated_by_name() {
         assert_eq!(render_err(&spec), ("option_not_supported", path), "{field}");
     }
 }
+
+#[test]
+fn a_narrow_chart_leaves_out_the_values_that_would_leave_it() {
+    for name in ["trial-effects", "warming-contributions"] {
+        let output = render_ok(&example_at(name, 240));
+        let svg = &output.content;
+        assert_eq!(outside(svg, "chartlet-value", 240.0, 0.0), [], "{name}");
+        assert_eq!(outside(svg, "chartlet-tick", 240.0, 0.5), [], "{name}");
+        assert!(has_warning(&output, "value_labels_omitted"), "{name}");
+        // The axis still runs from left to right.
+        let ticks = placed_texts(svg, "chartlet-tick");
+        assert!(
+            ticks.windows(2).all(|pair| pair[0].0 < pair[1].0),
+            "{ticks:?}"
+        );
+    }
+    let wide = render_ok(&example_at("trial-effects", 820));
+    assert!(!has_warning(&wide, "value_labels_omitted"));
+}
+
+#[test]
+fn a_value_wider_than_its_room_never_leaves_the_chart() {
+    let spec = RANGES.replace(
+        r#""low": 0.9, "high": 1.2, "mid": 1.05"#,
+        r#""low": 1034567.8901, "high": 1234567.8903, "mid": 1134567.8902"#,
+    );
+    let output = render_ok(&spec);
+    assert_eq!(outside(&output.content, "chartlet-value", 640.0, 0.0), []);
+    assert_eq!(placed_texts(&output.content, "chartlet-value").len(), 1);
+    assert!(has_warning(&output, "value_labels_omitted"));
+}

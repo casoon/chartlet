@@ -33,7 +33,10 @@ pub struct PartySpec {
 
 impl ParliamentSpec {
     pub(crate) fn total(&self) -> u32 {
-        self.parties.iter().map(|party| party.seats).sum()
+        // Saturating: validation refuses far smaller totals.
+        self.parties
+            .iter()
+            .fold(0, |sum, party| sum.saturating_add(party.seats))
     }
 
     /// The seats a majority takes: more than half.

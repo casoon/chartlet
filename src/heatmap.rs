@@ -98,11 +98,7 @@ fn steps(heatmap: &HeatmapSpec) -> Vec<(usize, Option<usize>)> {
     let values: Vec<Option<f64>> = heatmap.cells.iter().map(|cell| cell.value).collect();
     if heatmap.scale == Some(HeatmapScale::Diverging) {
         let midpoint = heatmap.midpoint();
-        let reach = values
-            .iter()
-            .flatten()
-            .map(|value| (value - midpoint).abs())
-            .fold(0.0, f64::max);
+        let reach = diverging_reach(heatmap);
         values
             .iter()
             .enumerate()
@@ -126,6 +122,16 @@ fn steps(heatmap: &HeatmapSpec) -> Vec<(usize, Option<usize>)> {
             .enumerate()
             .collect()
     }
+}
+
+/// How far a diverging scale reaches on either side of its midpoint: to the farthest value.
+fn diverging_reach(heatmap: &HeatmapSpec) -> f64 {
+    heatmap
+        .cells
+        .iter()
+        .filter_map(|cell| cell.value)
+        .map(|value| (value - heatmap.midpoint()).abs())
+        .fold(0.0, f64::max)
 }
 
 /// The content of the cell at a row and a column, by index.
@@ -403,7 +409,12 @@ pub(crate) fn layout(
         y = push_key(
             &mut elements,
             spec,
-            steps_range(heatmap),
+            if diverging {
+                let (midpoint, reach) = (heatmap.midpoint(), diverging_reach(heatmap));
+                (midpoint - reach, midpoint + reach)
+            } else {
+                steps_range(heatmap)
+            },
             y,
             margin,
             metrics,
@@ -436,7 +447,7 @@ pub(crate) fn layout(
     }
 }
 
-/// The smallest and the largest value, and where a diverging scale parts.
+/// The smallest and the largest value.
 fn steps_range(heatmap: &HeatmapSpec) -> (f64, f64) {
     let values: Vec<Option<f64>> = heatmap.cells.iter().map(|cell| cell.value).collect();
     crate::heat::range(&values).unwrap_or((0.0, 0.0))

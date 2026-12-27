@@ -14,7 +14,7 @@
 //! with `{ "ok": true, "findings": [{ "code", "severity", "path", "message", "hint" }] }`. Response: `{ "ok": true, "content", "styleHashes",
 //! "warnings" }`, with `"manifest"` when the request asks for it, or
 //! `{ "ok": false, "error": { "code", "path", "message" }, "warnings" }`, the same diagnostics
-//! the CLI reports with `--diagnostics json`. `styleHashes` are the CSP source expressions of the
+//! the CLI reports with `--diagnostics json`, also with `help` when strict mode rejected warnings. `styleHashes` are the CSP source expressions of the
 //! inline styles in `content`, see [`csp::style_hashes`]; `manifest` is the object the CLI writes
 //! with `--manifest`; `help`, with `"advice": true`, is the structured help for layout warnings
 //! (`chartlet::Help`: field, documentation and corrections checked with the compiler);
@@ -91,15 +91,15 @@ fn respond(request: &[u8]) -> Value {
         return inspections(&request["spec"], &request["disable"]);
     }
     let mut warnings = Vec::new();
-    let result = run(request, &mut warnings);
+    let mut help = Vec::new();
+    let result = run(request, &mut warnings, &mut help);
     let warnings: Vec<Value> = warnings.iter().map(warning_json).collect();
-    match result {
+    let mut response = match result {
         Ok(Rendered {
             content,
             manifest,
             alternative,
             alternatives,
-            help,
         }) => {
             let mut response = json!({
                 "ok": true,
@@ -107,9 +107,6 @@ fn respond(request: &[u8]) -> Value {
                 "content": content,
                 "warnings": warnings,
             });
-            if !help.is_empty() {
-                response["help"] = Value::Array(help);
-            }
             if let Some(manifest) = manifest {
                 response["manifest"] =
                     serde_json::from_str(&manifest.to_json()).expect("a manifest is valid JSON");
@@ -135,7 +132,11 @@ fn respond(request: &[u8]) -> Value {
             response
         }
         Err(error) => json!({ "ok": false, "error": error, "warnings": warnings }),
+    };
+    if !help.is_empty() {
+        response["help"] = Value::Array(help);
     }
+    response
 }
 
 fn alternative_json(TextAlternative { description, table }: TextAlternative) -> Value {
@@ -156,11 +157,14 @@ struct Rendered {
     manifest: Option<Manifest>,
     alternative: Option<TextAlternative>,
     alternatives: Vec<(String, TextAlternative)>,
-    help: Vec<Value>,
 }
 
 #[allow(clippy::too_many_lines)]
-fn run(request: &[u8], warnings: &mut Vec<ChartWarning>) -> Result<Rendered, Value> {
+fn run(
+    request: &[u8],
+    warnings: &mut Vec<ChartWarning>,
+    help: &mut Vec<Value>,
+) -> Result<Rendered, Value> {
     let request: Value = serde_json::from_slice(request)
         .map_err(|error| failure(&format!("invalid render request: {error}")))?;
     let spec = match &request["spec"] {
@@ -221,14 +225,12 @@ fn run(request: &[u8], warnings: &mut Vec<ChartWarning>) -> Result<Rendered, Val
         render_json(&spec, format, &render_options).map_err(|error| error_json(&error))?;
     // Help is computed on request: it renders the specification again for every correction it
     // offers, and it is not part of a response that did not ask for it.
-    let help = if options["advice"].as_bool() == Some(true) {
-        chartlet::advise(&spec, &render_options, &rendered.warnings)
+    if options["advice"].as_bool() == Some(true) {
+        *help = chartlet::advise(&spec, &render_options, &rendered.warnings)
             .iter()
             .map(chartlet::Help::to_json)
-            .collect()
-    } else {
-        Vec::new()
-    };
+            .collect();
+    }
 
     // Strict mode rejects every warning except those whose code is listed in `allowWarnings`.
     let allowed = options["allowWarnings"].as_array();
@@ -267,10 +269,13 @@ fn run(request: &[u8], warnings: &mut Vec<ChartWarning>) -> Result<Rendered, Val
     };
     Ok(Rendered {
         content: rendered.content,
-        manifest: rendered.manifest,
+        // A bundled theme is named in the manifest, as the CLI does; an object has no name.
+        manifest: rendered.manifest.map(|manifest| Manifest {
+            theme: options["theme"].as_str().map(str::to_owned),
+            ..manifest
+        }),
         alternative,
         alternatives,
-        help,
     })
 }
 

@@ -332,7 +332,8 @@ fn push_band(spec: &ChartSpec, entry: LayerRef, frame: &TimeFrame, elements: &mu
     }
 }
 
-/// One closed band outline, see [`push_band`].
+/// One closed band outline, see [`push_band`]. Its edges take the layer's curve, and with it the
+/// end of its last step, so that the line never leaves its own band.
 fn push_band_run(
     spec: &ChartSpec,
     entry: LayerRef,
@@ -340,15 +341,17 @@ fn push_band_run(
     band: &[(i64, f64, f64)],
     elements: &mut Vec<Element>,
 ) {
-    let mut outline: Vec<(f64, f64)> = band
-        .iter()
-        .map(|(epoch, _, upper)| (frame.x(*epoch), frame.y(*upper)))
-        .collect();
-    outline.extend(
-        band.iter()
-            .rev()
-            .map(|(epoch, lower, _)| (frame.x(*epoch), frame.y(*lower))),
-    );
+    let edge = |value: fn(&(i64, f64, f64)) -> f64| {
+        let mut points = entry.layer.curve.points(
+            band.iter()
+                .map(|point| (frame.x(point.0), frame.y(value(point))))
+                .collect(),
+        );
+        extend_last_step(entry.layer, frame, band[band.len() - 1].0, &mut points);
+        points
+    };
+    let mut outline = edge(|(_, _, upper)| *upper);
+    outline.extend(edge(|(_, lower, _)| *lower).into_iter().rev());
     let explicit = entry.layer.resolved_color().is_some();
     let palette = spec.palette_index(entry.layer);
     if entry.layer.modeled {

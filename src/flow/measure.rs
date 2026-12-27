@@ -167,6 +167,9 @@ pub(super) struct Model<'a> {
     pub(super) side_room: Vec<(f64, f64)>,
     /// Per group, the width its frame needs for its name, which sits in the top left corner.
     pub(super) group_names: Vec<f64>,
+    /// Per edge, the width of the text at its start and at its end, such as a cardinality; 0
+    /// without one.
+    pub(super) end_widths: Vec<(f64, f64)>,
 }
 
 impl<'a> Model<'a> {
@@ -176,6 +179,7 @@ impl<'a> Model<'a> {
         if self.spacing.editorial { 4.0 } else { 0.0 }
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn new(
         diagram: &'a Diagram,
         (spacing, number_style): (Spacing, NumberStyle),
@@ -187,6 +191,13 @@ impl<'a> Model<'a> {
         let tags = node_tags(diagram, &spacing);
         let (labels, sublabels, mut sizes) =
             node_boxes(diagram, &spacing, &tags, metrics, warnings);
+        if let Some(twin) = &diagram.twin {
+            let tags = node_tags(twin, &spacing);
+            let (_, _, twins) = node_boxes(twin, &spacing, &tags, metrics, &mut Vec::new());
+            for (size, twin) in sizes.iter_mut().zip(twins) {
+                *size = (size.0.max(twin.0), size.1.max(twin.1));
+            }
+        }
         // A step's middle lies on the grid when its size is a multiple of twice the grid.
         for (node, size) in diagram.nodes.iter().zip(&mut sizes) {
             if node.shape != Shape::Interface {
@@ -247,6 +258,20 @@ impl<'a> Model<'a> {
             .iter()
             .map(|group| up(metrics.width(&group.label, SUBLABEL_SIZE) + 16.0, GRID))
             .collect();
+        let end_width = |text: &Option<String>| {
+            text.as_ref()
+                .map_or(0.0, |text| metrics.width(text, SUBLABEL_SIZE))
+        };
+        let end_widths = diagram
+            .edges
+            .iter()
+            .map(|edge| {
+                (
+                    end_width(&edge.ends.tail_text),
+                    end_width(&edge.ends.head_text),
+                )
+            })
+            .collect();
         Self {
             diagram,
             spacing,
@@ -279,6 +304,7 @@ impl<'a> Model<'a> {
             across,
             side_room,
             group_names,
+            end_widths,
         }
     }
 }

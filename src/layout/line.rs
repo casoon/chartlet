@@ -1,11 +1,13 @@
 use super::{
-    LABEL_SIZE, PlotArea,
+    EDGE, LABEL_SIZE, PlotArea,
     axis::{
-        NumericScale, add_bottom_category_title, format_value, label_step, warn_if_labels_thinned,
+        NumericScale, add_bottom_category_title, format_value, label_lines, label_step,
+        push_label_lines, warn_if_labels_thinned,
     },
     axis_gutter,
     bar::{bar_tooltip, error_reach, push_error_bar},
-    base_elements, count, fit_text,
+    base_elements, count, keep_inside,
+    labels::WithReserve,
     legend::{add_line_legend, line_legend_space},
     plot_margin,
     title::title_extra,
@@ -141,24 +143,10 @@ fn add_line_data(
     };
     let step = label_step(&dataset.categories, spacing, metrics);
     let mut category_label = |elements: &mut Vec<Element>, index: usize| {
-        if !index.is_multiple_of(step) {
-            return;
+        if index.is_multiple_of(step) {
+            let at = (index, step, spacing * count(step));
+            push_label(elements, (spec, dataset), plot, at, warnings, metrics);
         }
-        let label = fit_text(
-            &dataset.categories[index],
-            (spacing * count(step) - 8.0).max(20.0),
-            LABEL_SIZE,
-            metrics,
-            warnings,
-            &dataset.category_path(index),
-        );
-        elements.push(Element::Text(Text {
-            x: category_x(plot, index, categories),
-            y: plot.top + plot.height + 24.0,
-            class: "chartlet-label",
-            anchor: TextAnchor::Middle,
-            content: label,
-        }));
     };
     for (series_index, series) in dataset.series.iter().enumerate() {
         let (line_class, point_class) = if several {
@@ -231,6 +219,47 @@ fn add_line_data(
         }
     }
     warn_if_labels_thinned(spec, step, warnings);
+}
+
+/// Draws the label of category `index` centered below its point, on up to two lines. Labels stand
+/// `step` categories and `pitch` pixels apart. Where the chart ends before half of a label, at the
+/// first and the last point, the label moves inward, into the room its neighbour leaves.
+fn push_label(
+    elements: &mut Vec<Element>,
+    (spec, dataset): (&ChartSpec, &Dataset),
+    plot: PlotArea,
+    (index, step, pitch): (usize, usize, f64),
+    warnings: &mut Vec<ChartWarning>,
+    metrics: &impl TextMetrics,
+) {
+    let canvas = f64::from(spec.width);
+    let categories = dataset.categories.len();
+    let center = |index| category_x(plot, index, categories);
+    let to_edge = |index| center(index).min(canvas - center(index)) - EDGE;
+    let mut lines = |index: usize, room: f64| {
+        let path = dataset.category_path(index);
+        let lines = label_lines(&dataset.categories[index], room, metrics, warnings, &path);
+        let widest = lines
+            .iter()
+            .map(|line| WithReserve(metrics).width(line, LABEL_SIZE))
+            .fold(0.0, f64::max);
+        (lines, widest)
+    };
+    let half = (pitch - 8.0).max(20.0) / 2.0;
+    let mut room = 2.0 * half;
+    if to_edge(index) < half {
+        let neighbour = index.checked_sub(step).unwrap_or(index + step);
+        let inward = if neighbour < categories && to_edge(neighbour) >= half {
+            let (_, width) = lines(neighbour, 2.0 * half);
+            ((center(index) - center(neighbour)).abs() - 8.0 - width / 2.0).max(half)
+        } else {
+            half
+        };
+        room = to_edge(index) + inward;
+    }
+    let (lines, widest) = lines(index, room);
+    let x = keep_inside(center(index), widest, canvas);
+    push_label_lines(elements, lines, (x, plot.top + plot.height + 24.0));
 }
 
 /// The plot hook of a line chart: category indices along the axis, as [`category_x`] places

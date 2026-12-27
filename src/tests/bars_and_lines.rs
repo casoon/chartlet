@@ -1520,3 +1520,241 @@ fn a_stream_is_validated_by_name() {
         ("option_not_supported", "/stack".to_owned())
     );
 }
+
+#[test]
+fn a_waterfall_is_measured_from_zero_and_stays_inside_an_exact_axis() {
+    let on = |axis: &str| {
+        WATERFALL.replace(
+            "\"waterfall\": {",
+            &format!("\"valueAxis\": {{{axis}}}, \"waterfall\": {{"),
+        )
+    };
+    assert_eq!(
+        render_err(&on(r#""scale": "log""#)),
+        ("option_not_supported", "/valueAxis/scale".to_owned())
+    );
+    assert_eq!(
+        render_err(&on(r#""min": 0, "max": 50, "exact": true"#)),
+        ("value_outside_axis", "/waterfall/steps/0/value".to_owned())
+    );
+    assert_eq!(
+        render_err(&on(r#""min": 5, "max": 5000, "exact": true"#)).0,
+        "invalid_axis_range"
+    );
+}
+
+#[test]
+fn error_bars_of_a_series_lie_on_their_axis() {
+    let spec = |axis: &str, lower: &str| {
+        format!(
+            r#"{{"schemaVersion": 1, "type": "bar", "title": "T", "valueAxis": {{{axis}}}, "categories": ["A", "B"],
+                "series": [{{"name": "S", "values": [5, 6], "lower": [{lower}, 5], "upper": [6, 7]}},
+                    {{"name": "R", "values": [5, 6]}}]}}"#
+        )
+    };
+    render_ok(&spec(r#""scale": "log""#, "4"));
+    assert_eq!(
+        render_err(&spec(r#""scale": "log""#, "-1")),
+        ("invalid_value", "/series/0/lower/0".to_owned())
+    );
+    assert_eq!(
+        render_err(&spec(r#""min": 0, "max": 6.5, "exact": true"#, "4")),
+        ("value_outside_axis", "/series/0/upper/1".to_owned())
+    );
+}
+
+#[test]
+fn bars_colored_by_group_start_at_the_bottom_of_a_logarithmic_axis() {
+    let spec = r#"{"schemaVersion": 1, "type": "bar", "title": "T", "valueAxis": {"scale": "log"},
+        "data": [{"label": "A", "value": 10, "group": "G"}, {"label": "B", "value": 100, "group": "H"},
+            {"label": "C", "value": 1, "group": "H"}]}"#;
+    let svg = render_ok(spec).content;
+    let heights: Vec<f64> = ["A", "B"]
+        .iter()
+        .map(|label| {
+            let end = svg.find(&format!("<title>{label} –")).expect("a bar");
+            let rect = &svg[svg[..end].rfind("<rect").unwrap()..end];
+            let height = rect.split("height=\"").nth(1).unwrap();
+            height.split('"').next().unwrap().parse().unwrap()
+        })
+        .collect();
+    // From 1, the bottom of the axis, 100 is twice as many decades away as 10.
+    assert!(
+        heights[0] > 0.0 && (heights[1] - 2.0 * heights[0]).abs() < 0.1,
+        "{heights:?}"
+    );
+}
+
+#[test]
+fn totals_carry_no_residue_of_binary_arithmetic() {
+    let waterfall = r#"{"schemaVersion": 1, "type": "waterfall", "title": "T", "waterfall": {"steps": [
+        {"label": "In", "value": 1250.3, "kind": "start"}, {"label": "A", "value": -420.1},
+        {"label": "B", "value": -830.2}, {"label": "Left", "kind": "total"}]}}"#;
+    let html = html_ok(waterfall);
+    assert!(
+        html.contains("<td>Total</td><td>0</td><td>0</td>"),
+        "{html}"
+    );
+    assert!(!html.contains("0.0000000"), "{html}");
+    let stack = r#"{"schemaVersion": 1, "type": "bar", "stack": "normal", "title": "T", "categories": ["A", "B"],
+        "series": [{"name": "X", "values": [0.1, 1]}, {"name": "Y", "values": [0.2, 1]}, {"name": "Z", "values": [-0.3, 1]}]}"#;
+    let html = html_ok(stack);
+    assert!(!html.contains("0.0000000"), "{html}");
+}
+
+#[test]
+fn shares_of_a_percent_stack_are_written_with_one_decimal_or_as_declared() {
+    let stack = r#"{"schemaVersion": 1, "type": "bar", "stack": "percent", "title": "T", "categories": ["A", "B"],
+        "series": [{"name": "X", "values": [4, 1]}, {"name": "Y", "values": [38, 1]}]}"#;
+    let svg = render_ok(stack).content;
+    assert!(svg.contains("(9.5%)") && svg.contains("(50%)"), "{svg}");
+    let fixed = stack.replacen('{', r#"{"valueAxis": {"decimals": 2},"#, 1);
+    let svg = render_ok(&fixed).content;
+    assert!(svg.contains("(9.52%)") && svg.contains("(50.00%)"), "{svg}");
+}
+
+#[test]
+fn value_labels_keep_clear_of_the_category_labels_below_the_plot() {
+    let bars = r#"{"schemaVersion": 1, "type": "bar", "title": "T", "width": 640, "height": 360,
+        "data": [{"label": "a", "value": 10}, {"label": "b", "value": -10}]}"#;
+    let waterfall = r#"{"schemaVersion": 1, "type": "waterfall", "title": "T", "width": 640, "height": 360,
+        "waterfall": {"steps": [{"label": "a", "value": 10}, {"label": "b", "value": -10}, {"label": "c", "kind": "total"}]}}"#;
+    let stack = r#"{"schemaVersion": 1, "type": "bar", "stack": "normal", "title": "T", "width": 640, "height": 360,
+        "categories": ["a", "b"], "series": [{"name": "X", "values": [10, -4]}, {"name": "Y", "values": [10, -16]}]}"#;
+    for spec in [bars, waterfall, stack] {
+        let svg = render_ok(spec).content;
+        let labels = placed_texts(&svg, "chartlet-label");
+        let values = placed_texts(&svg, "chartlet-value");
+        assert!(!values.is_empty(), "{svg}");
+        let row = labels[0].1;
+        for (_, y, text) in values {
+            assert!(row - y >= 14.0, "{text} at {y}, labels at {row}");
+        }
+    }
+    // Beside horizontal stacks the category labels stand left of the plot.
+    let sideways = stack.replacen('{', r#"{"orientation": "horizontal","#, 1);
+    let svg = render_ok(&sideways).content;
+    let (x, _, _) = placed_texts(&svg, "chartlet-value")
+        .into_iter()
+        .find(|(_, _, text)| text == "\u{2212}20")
+        .expect("the total is written");
+    let edge = placed_texts(&svg, "chartlet-label")[0].0;
+    assert!(x > edge + 12.0, "{x} beside labels that end at {edge}");
+}
+
+#[test]
+fn whole_numbers_keep_all_their_digits_and_small_powers_their_decimals() {
+    let spec = r#"{"schemaVersion": 1, "type": "bar", "title": "T", "data": [
+        {"label": "a", "value": 1234567890123}, {"label": "b", "value": 1}]}"#;
+    assert!(html_ok(spec).contains("<td>1234567890123</td>"));
+    let small = r#"{"schemaVersion": 1, "type": "line", "title": "T", "valueAxis": {"scale": "log"}, "data": [
+        {"label": "a", "value": 0.00000001}, {"label": "b", "value": 0.00001}]}"#;
+    let svg = render_ok(small).content;
+    assert!(
+        svg.contains(">0.00000001<") && !svg.contains(">0.000000<"),
+        "{svg}"
+    );
+}
+
+#[test]
+fn a_zoomed_view_keeps_the_error_bars_of_its_categories() {
+    let spec = r#"{"schemaVersion": 1, "type": "bar", "title": "T", "categories": ["A", "B", "C", "D"],
+        "zoomSteps": [{"label": "All", "from": 0, "to": 3}, {"label": "Last", "from": 2, "to": 3}],
+        "series": [{"name": "S", "values": [10, 20, 30, 40], "lower": [9, 19, 29, 39], "upper": [11, 21, 31, 41]},
+            {"name": "R", "values": [1, 2, 3, 4]}]}"#;
+    let html = html_ok(spec);
+    assert_eq!(
+        html.matches("<title>C – S: 30 (29 to 31)</title>").count(),
+        2
+    );
+}
+
+#[test]
+fn a_short_series_of_a_stack_with_a_step_is_refused_by_name() {
+    let spec = r#"{"schemaVersion": 1, "type": "bar", "stack": "normal", "title": "T", "valueAxis": {"step": 1},
+        "categories": ["A", "B"], "series": [{"name": "S", "values": [1]}, {"name": "R", "values": [1, 2]}]}"#;
+    assert_eq!(render_err(spec).0, "series_length_mismatch");
+}
+
+#[test]
+fn the_first_and_the_last_label_of_a_line_chart_stay_on_the_canvas() {
+    let spec = r#"{"schemaVersion": 1, "type": "line", "title": "Umsatz", "width": 720, "data": [
+        {"label": "Geschäftsjahr 2024", "value": 10}, {"label": "Geschäftsjahr 2025", "value": 14},
+        {"label": "Geschäftsjahr 2026", "value": 17}]}"#;
+    let output = render_ok(spec);
+    assert!(output.warnings.is_empty(), "{:?}", output.warnings);
+    let labels = placed_texts(&output.content, "chartlet-label");
+    assert_eq!(labels.len(), 3, "each on one line: {labels:?}");
+    assert_eq!(outside(&output.content, "chartlet-label", 720.0, 0.5), []);
+
+    // On a phone the last label wraps before it is shortened, and keeps clear of its neighbour.
+    let output = render_ok(&spec.replace("720", "360"));
+    assert!(output.warnings.is_empty(), "{:?}", output.warnings);
+    let labels = placed_texts(&output.content, "chartlet-label");
+    assert_eq!(labels.len(), 4, "{labels:?}");
+    assert_eq!(outside(&output.content, "chartlet-label", 360.0, 0.5), []);
+    for pair in labels[..3].windows(2) {
+        let reach = f64::midpoint(
+            BuiltinMetrics.width(&pair[0].2, 12.0),
+            BuiltinMetrics.width(&pair[1].2, 12.0),
+        );
+        assert!(pair[1].0 - pair[0].0 > reach, "{pair:?}");
+    }
+
+    let long = spec.replace(
+        "Geschäftsjahr 2024",
+        "Rumpfgeschäftsjahr nach der Umstellung 2024",
+    );
+    let several = r#"{"schemaVersion": 1, "type": "line", "title": "T", "locale": "de", "width": 720,
+        "categories": ["Geschäftsjahr 2023", "Geschäftsjahr 2024", "Geschäftsjahr 2025", "Geschäftsjahr 2026"],
+        "zoomSteps": [{"label": "Alle", "from": 0, "to": 3}, {"label": "Zwei", "from": 2, "to": 3}],
+        "series": [{"name": "Nord", "values": [1, 2, 3, 4]}, {"name": "Süd", "values": [2, 3, 1, 2]}]}"#;
+    for (spec, labels) in [(long.as_str(), 3), (several, 6)] {
+        for width in [720_u32, 360, 240] {
+            let html = html_ok(&spec.replace("720", &width.to_string()));
+            assert!(placed_texts(&html, "chartlet-label").len() >= labels);
+            assert_eq!(
+                outside(&html, "chartlet-label", f64::from(width), 0.5),
+                [],
+                "{width}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_label_too_long_for_the_edge_is_shortened_with_a_warning() {
+    let spec = example_at("quake-frequency", 640)
+        .replace("4–4.9", "4–4.9 Bundesverwaltungsangelegenheiten")
+        .replace("8+", "8+ Bundesverwaltungsangelegenheiten");
+    let output = render_ok(&spec);
+    assert_eq!(outside(&output.content, "chartlet-label", 640.0, 0.5), []);
+    assert!(has_warning(&output, "text_truncated"));
+}
+
+#[test]
+fn a_line_whose_values_differ_in_the_last_digit_is_drawn() {
+    let spec = r#"{"schemaVersion": 1, "type": "line", "title": "T", "data": [
+        {"label": "A", "value": 1.0}, {"label": "B", "value": 1.0000000000000002}]}"#;
+    let svg = render_ok(spec).content;
+    assert!(!svg.contains("NaN") && !svg.contains("inf\""), "{svg}");
+}
+
+#[test]
+fn the_category_labels_of_narrow_horizontal_bars_leave_the_plot_its_width() {
+    let output = render_ok(&example_at("quarterly-change", 240));
+    let svg = &output.content;
+    assert_eq!(outside(svg, "chartlet-value", 240.0, 0.0), []);
+    // The label of the negative bar has no room beside the category labels.
+    assert!(
+        !placed_texts(svg, "chartlet-value")
+            .iter()
+            .any(|(_, _, text)| text == "−4%")
+    );
+    assert!(has_warning(&output, "value_labels_omitted"));
+    let ticks = placed_texts(svg, "chartlet-tick");
+    assert!(
+        ticks.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "{ticks:?}"
+    );
+}

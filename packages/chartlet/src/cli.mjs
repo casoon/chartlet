@@ -35,6 +35,13 @@ const jsonDiagnostics =
   args.some((argument, index) => argument === "--diagnostics" && args[index + 1] === "json");
 const report = { warnings: [], help: [] };
 
+// A reader that closes the pipe early, such as `head`, has what it wanted.
+process.stdout.on("error", (error) => {
+  if (error.code !== "EPIPE") {
+    throw error;
+  }
+});
+
 let failure;
 try {
   run(args);
@@ -207,18 +214,18 @@ function render(argv) {
       process.stderr.write(`warning[${code}] at ${path}: ${message}\n`);
     }
   }
+  report.help.push(...(result.help ?? []));
   if (!result.ok) {
     const { code, path, message } = result.error;
     throw new Failure(message, code, path);
   }
-  report.help.push(...(result.help ?? []));
   if (output === undefined) {
     writeStdout(result.content);
   } else {
     writeFile(output, result.content);
   }
   if (manifestPath !== undefined) {
-    writeFile(manifestPath, `${JSON.stringify(result.manifest)}\n`);
+    writeFile(manifestPath, manifestText({ ...result.manifest, theme }));
   }
 }
 
@@ -393,6 +400,19 @@ function writeFile(path, content) {
 
 function writeStdout(content) {
   process.stdout.write(`${content}\n`);
+}
+
+// The manifest as the Rust CLI writes it: its keys in their documented order, those without a
+// value left out.
+function manifestText(manifest) {
+  const { chartlet, schemaVersion, specHash, outputHash, format, variant, idPrefix } = manifest;
+  const { view, views, perspective, theme } = manifest;
+  const warnings = manifest.warnings.map(({ code, path, message }) => ({ code, path, message }));
+  const ordered = {
+    ...{ chartlet, schemaVersion, specHash, outputHash, format, variant, idPrefix },
+    ...{ view, views, perspective, theme, warnings },
+  };
+  return `${JSON.stringify(ordered, null, 2)}\n`;
 }
 
 // Object keys in alphabetical order, as the Rust CLI writes its diagnostics.

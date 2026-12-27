@@ -11,6 +11,8 @@ const SAMPLES: usize = 16;
 const GAP: f64 = 10.0;
 /// The room between two loops of flows back.
 const LOOP_GAP: f64 = 6.0;
+/// The share of the width between the columns that the loops beside an outer column take at most.
+const LOOP_SHARE: f64 = 0.25;
 /// The sweeps that move nodes towards the average place of their neighbours.
 const SWEEPS: usize = 6;
 
@@ -32,13 +34,17 @@ pub(super) struct Plan<'a> {
     loops: Vec<Option<Vec<(f64, f64)>>>,
     /// The height the loops of the flows back take below the nodes.
     pub loop_room: f64,
+    /// The largest scale that keeps the loops beside the outer columns within their room.
+    most_scale: f64,
 }
 
 impl<'a> Plan<'a> {
-    /// The places of everything in a box `(x, y, width, height)`.
+    /// The places of everything in a box `(x, y, width, height)`, with the room `beside` it, left
+    /// and right, that holds labels and that loops may run through.
     pub(super) fn new(
         graph: &'a SankeyGraph,
         bounds: (f64, f64, f64, f64),
+        beside: (f64, f64),
         node_width: f64,
     ) -> Self {
         let rank = graph
@@ -53,29 +59,26 @@ impl<'a> Plan<'a> {
             }
             uncross(graph, &rank, &mut order);
         }
-        let spacing = if columns > 1 {
-            (bounds.2 - node_width) / (columns - 1) as f64
-        } else {
-            0.0
-        };
         let mut plan = Self {
             graph,
             node_width,
             columns,
-            spacing,
+            spacing: 0.0,
             color: colors(graph, &order),
-            x: rank
-                .iter()
-                .map(|r| bounds.0 + spacing * *r as f64)
-                .collect(),
+            x: vec![0.0; rank.len()],
             y: vec![0.0; rank.len()],
             height: vec![0.0; rank.len()],
             slots: vec![(0.0, 0.0); graph.links.len()],
             scale: 0.0,
             loops: vec![None; graph.links.len()],
             loop_room: 0.0,
+            most_scale: f64::MAX,
             rank,
         };
+        // The loops may run under the labels beside the outer columns, and take what they need
+        // beyond that from the bands, as long as the columns stay apart.
+        let spare = (bounds.2 - 2.0 * node_width * columns as f64).max(0.0) * LOOP_SHARE;
+        plan.most_scale = plan.scale_for_loops((beside.0 + spare, beside.1 + spare));
         plan.place_nodes(&order, bounds.1, bounds.3);
         // The flows back run below the nodes: make room for them, then place the nodes again.
         let room = plan.room_for_loops();
@@ -83,9 +86,55 @@ impl<'a> Plan<'a> {
             plan.place_nodes(&order, bounds.1, bounds.3 - room);
             plan.loop_room = room;
         }
+        let (left, right) = plan.reach_of_loops();
+        let (left, right) = ((left - beside.0).max(0.0), (right - beside.1).max(0.0));
+        if columns > 1 {
+            plan.spacing = (bounds.2 - left - right - node_width) / (columns - 1) as f64;
+        }
+        plan.x = plan
+            .rank
+            .iter()
+            .map(|r| bounds.0 + left + plan.spacing * *r as f64)
+            .collect();
         plan.place_slots();
         plan.place_loops();
         plan
+    }
+
+    /// The flows back that leave the last column or enter the first, with how many leave or enter
+    /// the same node before them; `last` tells which column.
+    fn outer_loops(&self, last: bool) -> impl Iterator<Item = (f64, usize)> {
+        let mut seen = vec![0; self.graph.labels.len()];
+        let mut found = Vec::new();
+        for (&(from, to, value), back) in self.graph.links.iter().zip(&self.graph.back) {
+            let node = if last { from } else { to };
+            if *back && self.graph.is_edge(node, last) {
+                found.push((value, seen[node]));
+                seen[node] += 1;
+            }
+        }
+        found.into_iter()
+    }
+
+    /// The largest scale at which no loop reaches further than `room` beside the first and the
+    /// last column.
+    fn scale_for_loops(&self, room: (f64, f64)) -> f64 {
+        let scale = |last: bool, room: f64| {
+            self.outer_loops(last)
+                .map(|(value, before)| (room - loop_reach(before, 0.0)).max(4.0) / value)
+                .fold(f64::MAX, f64::min)
+        };
+        scale(false, room.0).min(scale(true, room.1))
+    }
+
+    /// How far the loops reach left of the first column and right of the last.
+    fn reach_of_loops(&self) -> (f64, f64) {
+        let reach = |last: bool| {
+            self.outer_loops(last)
+                .map(|(value, before)| loop_reach(before, value * self.scale))
+                .fold(0.0, f64::max)
+        };
+        (reach(false), reach(true))
     }
 
     /// How much room the loops of the flows back need below the nodes, at the scale the nodes
@@ -120,8 +169,8 @@ impl<'a> Plan<'a> {
             let (start, end) = self.slots[link];
             let reach_out = self.x[from] + self.node_width;
             let reach_in = self.x[to];
-            let outer_right = reach_out + 8.0 + 8.0 * count_f(leaving[from]) + thickness;
-            let outer_left = reach_in - 8.0 - 8.0 * count_f(entering[to]) - thickness;
+            let outer_right = reach_out + loop_reach(leaving[from], thickness);
+            let outer_left = reach_in - loop_reach(entering[to], thickness);
             leaving[from] += 1;
             entering[to] += 1;
             let floor = below + thickness;
@@ -156,7 +205,7 @@ impl<'a> Plan<'a> {
                 let sum: f64 = column.iter().map(|node| self.graph.size(*node)).sum();
                 (available - gap * (column.len() - 1) as f64) / sum
             })
-            .fold(f64::MAX, f64::min);
+            .fold(self.most_scale, f64::min);
         for column in order {
             let used: f64 = column
                 .iter()
@@ -391,4 +440,9 @@ fn uncross(graph: &SankeyGraph, rank: &[usize], order: &mut [Vec<usize>]) {
 
 fn count_f(count: usize) -> f64 {
     count as f64
+}
+
+/// How far a loop of `thickness` reaches beside its node, past the `before` loops there.
+fn loop_reach(before: usize, thickness: f64) -> f64 {
+    8.0 + 8.0 * count_f(before) + thickness
 }

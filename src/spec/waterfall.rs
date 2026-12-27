@@ -3,7 +3,10 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::{ChartSpec, MAX_DATA_POINTS, validate_number, validate_text};
-use crate::error::{ChartError, ChartWarning};
+use crate::{
+    error::{ChartError, ChartWarning},
+    sums::Running,
+};
 
 /// A waterfall: a running total that moves up and down step by step, from a start to a total.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,41 +63,43 @@ pub(crate) struct WaterfallBar {
 const MAX_STEPS: usize = 40;
 
 impl WaterfallSpec {
-    /// The bars of the waterfall, with the running total carried from step to step.
-    pub(crate) fn bars(&self) -> Vec<WaterfallBar> {
-        let mut running = 0.0;
+    /// The running total after every step. A step that lacks its value, which validation refuses,
+    /// leaves the total as it is.
+    pub(crate) fn totals(&self) -> Vec<f64> {
+        let mut running = Running::default();
         self.steps
             .iter()
-            .map(|step| match step.kind {
-                StepKind::Delta => {
-                    let change = step.value.expect("validated");
-                    let from = running;
-                    running += change;
-                    WaterfallBar {
-                        from,
-                        to: running,
-                        value: change,
-                        kind: step.kind,
-                        running,
-                    }
+            .map(|step| {
+                if step.kind == StepKind::Start {
+                    running = Running::default();
                 }
-                StepKind::Start => {
-                    running = step.value.expect("validated");
-                    WaterfallBar {
-                        from: 0.0,
-                        to: running,
-                        value: running,
-                        kind: step.kind,
-                        running,
-                    }
-                }
-                StepKind::Total => WaterfallBar {
-                    from: 0.0,
+                running.add(match step.kind {
+                    StepKind::Delta | StepKind::Start => step.value.unwrap_or(0.0),
+                    StepKind::Total => 0.0,
+                })
+            })
+            .collect()
+    }
+
+    /// The bars of the waterfall, with the running total carried from step to step.
+    pub(crate) fn bars(&self) -> Vec<WaterfallBar> {
+        let mut before = 0.0;
+        self.steps
+            .iter()
+            .zip(self.totals())
+            .map(|(step, running)| {
+                let (from, value) = match step.kind {
+                    StepKind::Delta => (before, step.value.expect("validated")),
+                    StepKind::Start | StepKind::Total => (0.0, running),
+                };
+                before = running;
+                WaterfallBar {
+                    from,
                     to: running,
-                    value: running,
+                    value,
                     kind: step.kind,
                     running,
-                },
+                }
             })
             .collect()
     }
@@ -143,8 +148,7 @@ impl ChartSpec {
             ));
         }
         let mut labels = BTreeSet::new();
-        let mut running = 0.0;
-        for (index, step) in waterfall.steps.iter().enumerate() {
+        for (index, (step, running)) in waterfall.steps.iter().zip(waterfall.totals()).enumerate() {
             let path = format!("/waterfall/steps/{index}");
             validate_text(&step.label, &format!("{path}/label"), 100)?;
             if !labels.insert(step.label.as_str()) {
@@ -158,8 +162,6 @@ impl ChartSpec {
                 validate_number(value, &format!("{path}/value"))?;
             }
             match (step.kind, step.value) {
-                (StepKind::Delta, Some(change)) => running += change,
-                (StepKind::Start, Some(start)) => running = start,
                 (StepKind::Delta | StepKind::Start, None) => {
                     return Err(ChartError::new(
                         "missing_value",
@@ -176,7 +178,7 @@ impl ChartSpec {
                         ));
                     }
                 }
-                (StepKind::Total, None) => {}
+                (StepKind::Delta | StepKind::Start, Some(_)) | (StepKind::Total, None) => {}
             }
         }
         Ok(Vec::new())

@@ -8,9 +8,10 @@ use std::fmt::Write as _;
 use crate::{
     error::ChartWarning,
     layout::{
-        CONTENT_LEFT, LABEL_SIZE, NumericScale, PlotArea, WithReserve, add_bottom_category_title,
-        base_elements, base_elements_with_title, count, fit_text, format_value, horizontal_title,
-        push_category_label, push_side_label, title_extra, warn_if_labels_omitted,
+        CONTENT_LEFT, LABEL_SIZE, MIN_PLOT_WIDTH, NumericScale, PlotArea, SIDE_GUTTER, WithReserve,
+        add_bottom_category_title, base_elements, base_elements_with_title, count, fit_text,
+        format_value, horizontal_title, push_category_label, push_side_label, side_gutter,
+        title_extra, warn_if_labels_omitted,
     },
     metrics::TextMetrics,
     scene::{Circle, Element, Line, Rect, Scene, Text, TextAnchor},
@@ -525,14 +526,14 @@ fn heaviest(spec: &ChartSpec) -> f64 {
         .fold(f64::MIN_POSITIVE, f64::max)
 }
 
-/// Room left of a horizontal plot for the longest category label.
-fn horizontal_gutter(spec: &ChartSpec, metrics: &impl TextMetrics) -> f64 {
+/// Room left of a horizontal plot for the longest category label, see [`side_gutter`].
+fn horizontal_gutter(spec: &ChartSpec, available: f64, metrics: &impl TextMetrics) -> f64 {
     let widest = spec
         .ranges
         .iter()
         .map(|range| metrics.width(&range.label, LABEL_SIZE))
         .fold(0.0, f64::max);
-    (widest + 29.0).clamp(88.0, 210.0)
+    side_gutter(widest + 29.0, available)
 }
 
 #[allow(clippy::too_many_lines)]
@@ -544,14 +545,18 @@ fn layout_horizontal(
 ) -> Vec<Element> {
     let width = f64::from(spec.width);
     let height = f64::from(spec.height);
-    let left = horizontal_gutter(spec, metrics);
-    let right = if spec.show_values {
-        spec.ranges
-            .iter()
-            .map(|range| WithReserve(metrics).width(&span_label(spec, range), LABEL_SIZE))
-            .fold(0.0, f64::max)
-            .clamp(8.0, 200.0)
-            + 16.0
+    let values = spec
+        .ranges
+        .iter()
+        .map(|range| WithReserve(metrics).width(&span_label(spec, range), LABEL_SIZE))
+        .fold(0.0, f64::max)
+        .clamp(8.0, 200.0)
+        + 16.0;
+    // A narrow chart leaves the values out rather than the plot between them and the labels.
+    let show_values = spec.show_values && width - values - SIDE_GUTTER.0 >= MIN_PLOT_WIDTH;
+    let mut omitted = spec.show_values && !show_values;
+    let right = if show_values {
+        values
     } else {
         // The last tick label is centered on the end of the axis; half of it must fit.
         let last = scale.ticks().last().map_or(0.0, |value| {
@@ -559,6 +564,7 @@ fn layout_horizontal(
         });
         f64::max(24.0, last / 2.0 + 4.0)
     };
+    let left = horizontal_gutter(spec, width - right, metrics);
     let bottom = if spec.value_axis.title.is_some() {
         56.0
     } else {
@@ -591,17 +597,18 @@ fn layout_horizontal(
 
     // A dumbbell writes both values beside their dots if the low ones, which lie on the left
     // unless the axis is reversed, have room before the labels of the categories.
-    let split = split_values(
-        spec,
-        |_, value, side| {
-            side > 0.0 || {
-                let reach = WithReserve(metrics)
-                    .width(&format_value(value, spec.number_style()), LABEL_SIZE);
-                along(value) - plot.left >= reach + DUMBBELL_REACH
-            }
-        },
-        &along,
-    );
+    let split = show_values
+        && split_values(
+            spec,
+            |_, value, side| {
+                side > 0.0 || {
+                    let reach = WithReserve(metrics)
+                        .width(&format_value(value, spec.number_style()), LABEL_SIZE);
+                    along(value) - plot.left >= reach + DUMBBELL_REACH
+                }
+            },
+            &along,
+        );
     for (row, index) in spec.range_order().into_iter().enumerate() {
         let range = &spec.ranges[index];
         let center = plot.top + band * (count(row) + 0.5);
@@ -624,21 +631,26 @@ fn layout_horizontal(
                     Orientation::Horizontal,
                 );
             }
-        } else if spec.show_values {
-            // A reference line never runs through the label: it moves to the line's far side.
+        } else if show_values {
+            // A reference line never runs through the label: it moves to the line's far side. A
+            // label wider than the most room it gets is left out where the chart ends before it.
             let start = along(range.high).max(along(range.low)) + 8.0;
             let reach = WithReserve(metrics).width(&span_label(spec, range), LABEL_SIZE);
             let x = rules
                 .iter()
                 .find(|rule| **rule > start - 3.0 && **rule < start + reach + 3.0)
                 .map_or(start, |rule| rule + 6.0);
-            elements.push(Element::Text(Text {
-                x,
-                y: center + 4.0,
-                class: "chartlet-value",
-                anchor: TextAnchor::Start,
-                content: span_label(spec, range),
-            }));
+            if x + reach <= width {
+                elements.push(Element::Text(Text {
+                    x,
+                    y: center + 4.0,
+                    class: "chartlet-value",
+                    anchor: TextAnchor::Start,
+                    content: span_label(spec, range),
+                }));
+            } else {
+                omitted = true;
+            }
         }
         push_side_label(
             &mut elements,
@@ -650,6 +662,7 @@ fn layout_horizontal(
             &format!("/ranges/{index}/label"),
         );
     }
+    warn_if_labels_omitted(omitted, warnings);
     crate::reference::push(spec, *scale, plot, bars, &mut elements, warnings, metrics);
     push_legend(&mut elements, warnings, spec, (plot.left, title.1), metrics);
     elements

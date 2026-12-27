@@ -393,6 +393,10 @@ pub struct ChartSpec {
     /// The same for `mobile.height`, in the mobile variant.
     #[serde(skip)]
     pub(crate) mobile_auto_height: bool,
+    /// The window of a zoom step this chart shows, in Unix seconds: a zone that reaches beyond it
+    /// is drawn up to its edges, and still named with its own times.
+    #[serde(skip)]
+    pub(crate) window: Option<(i64, i64)>,
 }
 
 /// A named canvas size for a destination: documents, slides, print or social previews.

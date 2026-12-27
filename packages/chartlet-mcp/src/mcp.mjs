@@ -119,7 +119,7 @@ Pass exactly one of:
   - csv: RFC 4180 text with a header row (comma separator; quote fields containing commas, quotes or line breaks; "" escapes a quote).
   - rows: an array of objects, one per row; columns are the keys in order of first appearance.
 
-Per column: type is number, integer, date-time, boolean, string or empty (no values). Missing means an absent key, null or "". Numbers get min/max. date-time columns get timeFormat (year, date or date-time), first/last as written, and monotonic (increasing, decreasing or none, strictly, in row order). A column of four-digit integers counts as years when its name contains "year"/"jahr" or the values strictly increase. Strings get the distinct count (capped at ${DISTINCT_CAP}). Numbers are recognised only in plain notation such as -1234.5 or 1e3; "1,234" stays a string.
+Per column: type is number, integer, date-time, boolean, string or empty (no values). Missing means an absent key, null or "". Numbers get min/max. date-time columns get timeFormat (year, month, date or date-time), first/last as written, and monotonic (increasing, decreasing or none, strictly, in row order). A column of four-digit integers counts as years when its name contains "year"/"jahr" or the values strictly increase. Strings get the distinct count (capped at ${DISTINCT_CAP}). Numbers are recognised only in plain notation such as -1234.5 or 1e3; "1,234" stays a string.
 
 suggestions lists fitting chart types with the columns to use and a reason, by fixed rules: category + numbers -> bar; time + numbers -> time (line layers); time + open/high/low/close -> time with an ohlc layer; time + value + lower/upper -> line with uncertainty band; time + group + value -> multiples; category + low/high -> rangebar; category + value + lower/upper -> bar (or line) with error bars; year + one value -> stripes; dates within one year + one value -> calendar; two numbers -> scatter; a repeating category + numbers -> boxplot (violin or strip by boxDisplay); unique labels + positive numbers (6-100 rows) -> treemap; unique labels + values of both signs -> waterfall; from/to columns + a positive number -> sankey; a time-like column + a 0/1 event column -> survival; unique labels + two date columns -> timeline. Use them as starting points, then build the spec yourself and check it with chartlet_validate_spec.`,
       inputSchema: z.object({
@@ -138,7 +138,7 @@ suggestions lists fitting chart types with the columns to use and a reason, by f
             missing: z.number().int(),
             min: z.number().optional(),
             max: z.number().optional(),
-            timeFormat: z.enum(["year", "date", "date-time"]).optional(),
+            timeFormat: z.enum(["year", "month", "date", "date-time"]).optional(),
             first: z.union([z.string(), z.number()]).optional(),
             last: z.union([z.string(), z.number()]).optional(),
             monotonic: z.enum(["increasing", "decreasing", "none"]).optional(),
@@ -393,7 +393,7 @@ An invalid specification, or a type without inspections (inspections_unavailable
     "chartlet_theme_from_brand",
     {
       title: "Make a theme from brand colors",
-      description: `Turn brand values you read from a site or a style guide into a chartlet theme file. The server reads no site and has no network access: fetching the colors is your job, and you pass them in as sampled. Fonts are accepted and recorded, but chartlet has no font setting yet, so they are listed as not applied and nothing about them is written to the theme.
+      description: `Turn brand values you read from a site or a style guide into a chartlet theme file. The server reads no site and has no network access: fetching the colors is your job, and you pass them in as sampled. Fonts are accepted and recorded, but a theme file holds colors only, so they are listed as not applied; set them as \`typography\` in the specification.
 
 Returns a light theme file and a dark one, and a receipt: every role with the value you gave (input), the value written (output), whether it was adjusted and why (the pair, the measured ratio and the one reached; text needs 4.5:1, marks 3:1, in light and dark), and whether it was sampled, derived or a bundled default. Your values are never changed unless a pair fails. When you give only light values, the dark ones are derived and marked derived; pass dark to use the brand's own. A theme file holds one palette: use the light file as chartlet.theme.json and apply the dark one with chartlet_render theme.
 

@@ -106,6 +106,7 @@ impl Landscape {
         self.top + self.lane * (crate::layout::count(participant) + 0.5)
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn draw(
         &self,
         spec: &ChartSpec,
@@ -154,7 +155,12 @@ impl Landscape {
                 top: self.center(low) - self.lane / 2.0 + 4.0 + inset,
                 right: self.base + right + 4.0,
                 bottom: self.center(high) + self.lane / 2.0 - 4.0 - inset,
-                label_end: self.base + branches.first().map_or(right + 4.0, |at| at + 4.0),
+                label_end: self.base
+                    + self.track.guard_end(
+                        model,
+                        index,
+                        (left, branches.first().map_or(right + 4.0, |at| at + 4.0)),
+                    ),
             };
             frame.draw(index, fragment, metrics, warnings, elements);
             for (number, (branch, at)) in fragment
@@ -174,6 +180,7 @@ impl Landscape {
                 }));
                 if let Some(label) = &branch.label {
                     let next = branches.get(number + 1).map_or(right, |at| *at);
+                    let next = self.track.guard_end(model, index, (*at, next));
                     let room = self.base + next + 4.0 - x - 12.0;
                     elements.push(guard(
                         (x + 6.0, frame.top + 12.0),

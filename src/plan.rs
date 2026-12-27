@@ -108,10 +108,40 @@ pub(crate) fn layout(
     let width = f64::from(spec.width);
     let top = 56.0 + title_extra(spec, width - 2.0 * margin, metrics);
     let phases = plan.phases();
+    // The legend of the phases, on as many rows as the names need: where each entry begins.
+    let phase_names: Vec<String> = phases
+        .iter()
+        .map(|phase| {
+            let area = plan
+                .areas
+                .iter()
+                .position(|area| area.phase.as_deref() == Some(phase))
+                .expect("a phase is named by an area");
+            fit_text(
+                phase,
+                width - 2.0 * margin - 34.0,
+                12.0,
+                metrics,
+                warnings,
+                &format!("/plan/areas/{area}/phase"),
+            )
+        })
+        .collect();
+    let (mut x, mut row) = (0.0, 0);
+    let mut legend: Vec<(f64, usize)> = Vec::with_capacity(phases.len());
+    for name in &phase_names {
+        let entry = 34.0 + metrics.width(name, 12.0);
+        if x > 0.0 && x + entry > width - 2.0 * margin {
+            x = 0.0;
+            row += 1;
+        }
+        legend.push((x, row));
+        x += entry + 24.0;
+    }
     let legend_height = if phases.is_empty() {
         0.0
     } else {
-        LEGEND_ROW + 6.0
+        LEGEND_ROW * count(row + 1) + 6.0
     };
     let (grid_x, grid_y) = extent(plan);
     let tallest = plan
@@ -419,15 +449,15 @@ pub(crate) fn layout(
     }
     // The legend of the phases, each swatch in the pattern of its phase.
     let legend_top = page_height - BOTTOM - legend_height + 6.0;
-    let mut x = margin;
-    for (index, phase) in phases.iter().enumerate() {
+    for (index, (name, (x, row))) in phase_names.into_iter().zip(legend).enumerate() {
+        let (x, y) = (margin + x, legend_top + LEGEND_ROW * count(row));
         for class in ["chartlet-plan-swatch", PHASE_CLASSES[index]] {
             if class.is_empty() {
                 continue;
             }
             elements.push(Element::Rect(Rect {
                 x,
-                y: legend_top,
+                y,
                 width: 26.0,
                 height: 14.0,
                 class: if class == "chartlet-plan-swatch" {
@@ -442,12 +472,11 @@ pub(crate) fn layout(
         }
         elements.push(Element::Text(Text {
             x: x + 34.0,
-            y: legend_top + 11.0,
+            y: y + 11.0,
             class: "chartlet-legend",
             anchor: TextAnchor::Start,
-            content: (*phase).to_owned(),
+            content: name,
         }));
-        x += 34.0 + metrics.width(phase, 12.0) + 24.0;
     }
     Scene {
         width: pixels(page_width),

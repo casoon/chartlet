@@ -23,6 +23,8 @@ const SIZE: f64 = 12.0;
 /// The radius of a dot, and how far the plot is inset so that a dot on the edge stays whole.
 const DOT: f64 = 6.0;
 const INSET: f64 = 14.0;
+/// The least height of the plot; the canvas grows to hold it.
+const MIN_PLOT: f64 = 120.0;
 
 fn valuemap(spec: &ChartSpec) -> &ValuemapSpec {
     spec.valuemap
@@ -72,8 +74,9 @@ pub(crate) fn layout(
     let words = text::valuemap_words(spec.locale);
     let axis_left = margin + if compact { 44.0 } else { 62.0 };
     let (plot_left, plot_right) = (axis_left, width - margin);
-    let (plot_top, plot_bottom) = (top + 14.0, height - 46.0);
-    let plot_bottom = plot_bottom.max(plot_top + 120.0);
+    let plot_top = top + 14.0;
+    let height = height.max(plot_top + MIN_PLOT + 46.0);
+    let plot_bottom = height - 46.0;
     let x_of =
         |evolution: f64| plot_left + INSET + evolution * (plot_right - plot_left - 2.0 * INSET);
     let y_of = |visibility: f64| {
@@ -176,10 +179,10 @@ pub(crate) fn layout(
             elements.push(circle(
                 (tx, ty, DOT),
                 "chartlet-vmap-ghost",
-                Some(format!(
-                    "{}: moves to {}",
-                    component.label,
-                    percent(spec, target.evolution)
+                Some(text::valuemap_move_tooltip(
+                    spec.locale,
+                    &component.label,
+                    &percent(spec, target.evolution),
                 )),
             ));
             elements.push(Element::Polyline(polyline(
@@ -215,11 +218,11 @@ pub(crate) fn layout(
         elements.push(circle(
             (x, y, DOT),
             "chartlet-vmap-dot",
-            Some(format!(
-                "{}: visibility {}, evolution {}",
-                component.label,
-                percent(spec, component.visibility),
-                percent(spec, component.evolution)
+            Some(text::valuemap_tooltip(
+                spec.locale,
+                &component.label,
+                &percent(spec, component.visibility),
+                &percent(spec, component.evolution),
             )),
         ));
         if component.inertia {

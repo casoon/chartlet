@@ -155,12 +155,34 @@ impl Plan {
             cross_needed += plan.clear_low_sides(graph, &cross_size, &before);
         }
         cross_needed += snap_cross(graph, &mut plan.cross, &gap);
+        if plan.bands.is_empty() {
+            // Straightening and snapping may have moved the outermost step further out.
+            let mut reach = content_length(graph, &plan.cross, &cross_size, &after);
+            if !diagram.groups.is_empty() {
+                reach = reach.max(frames_reach(model, &plan.cross, &cross_size, landscape).1);
+            }
+            if (cross_room - plan.cross_length) / 2.0 + reach > cross_room {
+                plan.cross_length = reach;
+            }
+            cross_needed = cross_needed.max(reach);
+        }
         let ports = Ports::new(graph, &plan.cross, &cross_size, model, landscape);
         let ends = lane_ends(diagram, landscape);
         let gaps = Gaps::new(model, &plan, &ports, landscape);
-        let natural = gaps.length(&main_size, graph, ends);
+        let mut natural = gaps.length(&main_size, graph, ends);
+        let mut overhang = 0.0;
+        if landscape && !diagram.groups.is_empty() {
+            // A frame grows to the right to hold its name, past the last layer if need be.
+            gaps.place(&mut plan, &main_size, graph, ends, 1.0);
+            overhang = plan
+                .group_frames(model, metrics)
+                .iter()
+                .map(|frame| frame.2 - natural)
+                .fold(0.0, f64::max);
+            natural += overhang;
+        }
         let stretch = gaps.stretch(natural, main_room);
-        plan.main_length = gaps.place(&mut plan, &main_size, graph, ends, stretch);
+        plan.main_length = gaps.place(&mut plan, &main_size, graph, ends, stretch) + overhang;
         plan.routes = route(model, &plan, &ports, &gaps, stretch);
         let rooms = (main_room, cross_room);
         plan.finish(
@@ -411,8 +433,9 @@ fn lane_bands(
         .lanes
         .iter()
         .map(|lane| {
+            // A lane without steps still holds the strip with its name.
             if lane_head > 0.0 {
-                0.0
+                up(lane_head + 2.0 * LANE_PAD, GRID)
             } else {
                 up(
                     metrics.width(&lane.label, SUBLABEL_SIZE) + 2.0 * LANE_PAD,

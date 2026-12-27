@@ -58,6 +58,7 @@ mod state;
 mod storymap;
 mod stripes;
 mod structure;
+mod sums;
 mod survival;
 mod symbols;
 mod text;
@@ -824,6 +825,7 @@ fn render_mobile_alone(
         metrics,
         &mut warnings,
     );
+    name_mobile_size(&mut warnings);
     Ok(RenderOutput {
         content,
         warnings,
@@ -1215,12 +1217,10 @@ fn dedupe_warnings(warnings: &mut Vec<ChartWarning>) {
     warnings.retain(|warning| seen.insert((warning.code, warning.path.clone())));
 }
 
-/// Adds the warnings of the mobile variant that the chart itself does not already report, marked
-/// as coming from the mobile variant.
-fn merge_mobile_warnings(warnings: &mut Vec<ChartWarning>, mut mobile: Vec<ChartWarning>) {
-    // The mobile variant needs a size of its own: its `canvas_too_small` names `mobile.width` or
-    // `mobile.height`, so that the full-size layout does not hide it.
-    for warning in &mut mobile {
+/// Makes a `canvas_too_small` of the mobile layout name `mobile.width` or `mobile.height`, the size
+/// that layout has of its own.
+fn name_mobile_size(mobile: &mut [ChartWarning]) {
+    for warning in mobile {
         if warning.code == "canvas_too_small" {
             let field = warning.path.trim_start_matches('/').to_owned();
             warning.message = warning.message.replace(
@@ -1230,6 +1230,13 @@ fn merge_mobile_warnings(warnings: &mut Vec<ChartWarning>, mut mobile: Vec<Chart
             warning.path = format!("/mobile{}", warning.path);
         }
     }
+}
+
+/// Adds the warnings of the mobile variant that the chart itself does not already report, marked
+/// as coming from the mobile variant.
+fn merge_mobile_warnings(warnings: &mut Vec<ChartWarning>, mut mobile: Vec<ChartWarning>) {
+    // So that the full-size layout does not hide the size the mobile variant needs.
+    name_mobile_size(&mut mobile);
     dedupe_warnings(&mut mobile);
     let reported = warnings
         .iter()

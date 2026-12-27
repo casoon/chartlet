@@ -220,3 +220,16 @@ fn heatmaps_are_validated_by_name() {
         );
     }
 }
+
+#[test]
+fn the_key_of_a_diverging_scale_names_the_ends_of_the_scale() {
+    let json = r#"{"schemaVersion": 1, "type": "heatmap", "title": "T", "heatmap": {"scale": "diverging",
+        "rows": ["R"], "columns": ["A", "B"], "cells": [
+            {"row": "R", "column": "A", "value": -2}, {"row": "R", "column": "B", "value": 10}]}}"#;
+    let ends: Vec<String> = placed_texts(&render_ok(json).content, "chartlet-legend")
+        .into_iter()
+        .map(|(_, _, text)| text)
+        .collect();
+    // −2 is on a step near the middle; the palest and the darkest step stand for −10 and 10.
+    assert_eq!(ends, ["Value", "\u{2212}10", "10", "0"]);
+}

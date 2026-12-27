@@ -32,6 +32,7 @@ pub(super) use multiples::{layout_multiples, multiples_header, panel_heads, push
 const TIME_TICK_SPACING: u32 = 90;
 const YEAR_TICK_SPACING: u32 = 64;
 const MINUTE_TICK_SPACING: u32 = 120;
+const SECOND_TICK_SPACING: u32 = 140;
 
 /// The tick spacing that fits the labels an axis of this precision writes.
 const fn time_tick_spacing(precision: Precision) -> u32 {
@@ -39,6 +40,7 @@ const fn time_tick_spacing(precision: Precision) -> u32 {
         Precision::Year | Precision::Number(_) => YEAR_TICK_SPACING,
         Precision::Month | Precision::Day => TIME_TICK_SPACING,
         Precision::Minute => MINUTE_TICK_SPACING,
+        Precision::Second => SECOND_TICK_SPACING,
     }
 }
 

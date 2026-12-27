@@ -99,7 +99,8 @@ and the data table carry the values.
 With `categories` and `series`, `"stack": "normal"` stacks the series of each category into one
 bar instead of setting them side by side: positive values stack upward from zero, negative ones
 downward, and the total is written beyond each stack. `"stack": "percent"` shows each category as
-100 %, every segment a share of the category's total; its values must be zero or more. A segment
+100 %, every segment a share of the category's total, written with at most one decimal or with
+`valueAxis.decimals`; its values must be zero or more. A segment
 carries its value or share inside when it fits, and every segment keeps its tooltip. The
 description names the highest and lowest total; the data table lists the values as given.
 
@@ -174,8 +175,8 @@ group the bars are drawn as they are.
 
 Small multiples can also compare categories on several measures that have nothing in common, such
 as requests per second, megabytes and milliseconds: give the chart `categories`, and each pane a
-`title` and its `values`, one per category (`null` for none), with a `valueAxis` of its own (`unit`,
-`scale`, `format`, `min`, `max`, …).
+`title` and its `values`, one per category (`null` for none), with a `valueAxis` of its own (`title`,
+`unit`, `scale`, `format`, `min`, `max`, …).
 
 ```json
 {
@@ -190,8 +191,8 @@ as requests per second, megabytes and milliseconds: give the chart `categories`,
 }
 ```
 
-Every panel draws horizontal bars with the category names at its left, its own ticks and its unit
-under the axis; `showValues` writes the values at the bar ends. The top-level `valueAxis`,
+Every panel draws horizontal bars with the category names at its left, its own ticks, and its axis
+title and unit under them; `showValues` writes the values at the bar ends. The top-level `valueAxis`,
 `timeAxis`, `orientation`, `stack` and `layers` do not apply (`option_not_supported`). The
 description names, for each panel, its highest and its lowest category; the data table has one
 column per panel, headed by its title and unit. A phone variant with `"columns": 1` stacks the
@@ -383,14 +384,17 @@ a Gantt chart, a roadmap, the course of a procedure with its deadlines.
   `invalid_rollup` for a milestone, itself or another summary): its progress is theirs, each
   weighted by its length, a phase without progress counting as not begun. It replaces `progress`
   (`conflicting_progress`).
-- **Markers** are dashed lines across all rows with their label on top: today, a deadline.
+- **Markers** are dashed lines across all rows with their label on top: today, a deadline. Labels
+  that would run into each other move to one side of their lines; one that still overlaps another
+  is reported as `label_overlap`.
 - **Arrows.** `after` names the `id`s of the items an item follows; an arrow runs from the end of
   each to the start of the item, below the bars, and turns where no bar or diamond of the rows
   between them stands: just after the item it leaves, else beside the bars in the way. Following in a circle is an error
   (`circular_dependency`); an item that starts before the one it follows ends is a warning,
   `follows_overlap`, and its arrow runs round the long way.
 - **Size.** Every item takes a row of 30 pixels; a canvas that is too low grows and says so with
-  `canvas_too_small`. With `showValues` the dates stand beside each item; on a phone (a canvas
+  `canvas_too_small`. With `showValues` the dates stand beside each item, or are left out with
+  `value_labels_omitted` where neither side has room; on a phone (a canvas
   narrower than 480 pixels) they stay in the tooltips and the table.
 - **Text alternative.** The description lists every item with its days and what it follows, then
   the marked days; the data table has one row per item with its kind, start, end, group and
@@ -424,7 +428,8 @@ step, from revenue to profit, from a budget to its spending.
   value it names must be the running total (`total_mismatch`). A dashed line carries the total
   from one bar to the next.
 - **Orientation** is vertical by default; `"orientation": "horizontal"` lays the steps on their
-  side. The `valueAxis` applies as on a bar chart.
+  side. The `valueAxis` applies as on a bar chart, except that it is never logarithmic: a total is
+  measured from zero.
 - **Text alternative.** The description gives the end result, the biggest rise and the biggest
   fall; the table lists every step with its kind, its change and the total after it. 2–40 steps
   with unique labels.
@@ -684,7 +689,8 @@ weekday and hour, or who may do what.
   the largest, and is written into its cell where it fits, in a text color that keeps at least
   4.5:1 against the fill. `"scale": "diverging"` has seven steps, two hues parted at `midpoint`
   (0 by default), for values above and below a reference. A key below the grid names what the
-  values are and gives both ends, and the midpoint of a diverging scale.
+  values are and gives both ends, and the midpoint of a diverging scale, whose ends lie as far
+  from the midpoint as the farthest value.
 - **Categories.** List `categories` (up to four) and let every cell name one instead of a value,
   for example `read`, `write` and `none` in a permission matrix. A category has a palette color
   and a symbol — circle, square, triangle, diamond — so that color is never the only cue.

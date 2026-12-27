@@ -197,7 +197,7 @@ const LAYERS_STYLE: &str = ".chartlet-layers-item{fill:var(--chartlet-background
 
 /// Plans, on top of [`DIAGRAM_STYLE`] and [`FLOW_STYLE`]: floors by kind, low walls with shaded
 /// outer faces, furniture, the leader lines of the labels and the marks of the phase patterns.
-const PLAN_STYLE: &str = ".chartlet-plan-floor{stroke:var(--chartlet-zero);stroke-width:1;stroke-linejoin:round}.chartlet-plan-room{fill:var(--chartlet-role-blue-fill)}.chartlet-plan-building{fill:var(--chartlet-role-violet-fill);stroke:var(--chartlet-role-violet);stroke-width:2.5}.chartlet-plan-outdoor{fill:var(--chartlet-role-green-fill);stroke:var(--chartlet-role-green);stroke-dasharray:5 3}.chartlet-plan-wall{fill:var(--chartlet-role-blue-fill);stroke:var(--chartlet-zero);stroke-width:1;stroke-linejoin:round}.chartlet-plan-wall-in{fill:var(--chartlet-background);stroke:var(--chartlet-zero);stroke-width:1;stroke-linejoin:round}.chartlet-plan-rim{fill:none;stroke:var(--chartlet-text);stroke-width:1.5;stroke-linejoin:round}.chartlet-plan-rim-building{stroke-width:3}.chartlet-plan-item{fill:var(--chartlet-role-amber-fill);stroke:var(--chartlet-role-amber);stroke-width:1;stroke-linejoin:round}.chartlet-plan-shade-left{fill:var(--chartlet-text);fill-opacity:.1;stroke:none}.chartlet-plan-shade-right{fill:var(--chartlet-text);fill-opacity:.2;stroke:none}.chartlet-plan-leader{fill:none;stroke:var(--chartlet-zero);stroke-width:1}.chartlet-plan-dot{fill:var(--chartlet-text)}.chartlet-plan-swatch{fill:var(--chartlet-role-blue-fill);stroke:var(--chartlet-zero);stroke-width:1}.chartlet-plan-phase-1,.chartlet-plan-phase-2,.chartlet-plan-phase-3{stroke:none}.chartlet-plan-mark{stroke:var(--chartlet-text);stroke-opacity:.55;stroke-width:1.2}.chartlet-plan-mark-dot{fill:var(--chartlet-text);fill-opacity:.55}";
+const PLAN_STYLE: &str = ".chartlet-legend{font-size:12px;fill:var(--chartlet-muted)}.chartlet-plan-floor{stroke:var(--chartlet-zero);stroke-width:1;stroke-linejoin:round}.chartlet-plan-room{fill:var(--chartlet-role-blue-fill)}.chartlet-plan-building{fill:var(--chartlet-role-violet-fill);stroke:var(--chartlet-role-violet);stroke-width:2.5}.chartlet-plan-outdoor{fill:var(--chartlet-role-green-fill);stroke:var(--chartlet-role-green);stroke-dasharray:5 3}.chartlet-plan-wall{fill:var(--chartlet-role-blue-fill);stroke:var(--chartlet-zero);stroke-width:1;stroke-linejoin:round}.chartlet-plan-wall-in{fill:var(--chartlet-background);stroke:var(--chartlet-zero);stroke-width:1;stroke-linejoin:round}.chartlet-plan-rim{fill:none;stroke:var(--chartlet-text);stroke-width:1.5;stroke-linejoin:round}.chartlet-plan-rim-building{stroke-width:3}.chartlet-plan-item{fill:var(--chartlet-role-amber-fill);stroke:var(--chartlet-role-amber);stroke-width:1;stroke-linejoin:round}.chartlet-plan-shade-left{fill:var(--chartlet-text);fill-opacity:.1;stroke:none}.chartlet-plan-shade-right{fill:var(--chartlet-text);fill-opacity:.2;stroke:none}.chartlet-plan-leader{fill:none;stroke:var(--chartlet-zero);stroke-width:1}.chartlet-plan-dot{fill:var(--chartlet-text)}.chartlet-plan-swatch{fill:var(--chartlet-role-blue-fill);stroke:var(--chartlet-zero);stroke-width:1}.chartlet-plan-phase-1,.chartlet-plan-phase-2,.chartlet-plan-phase-3{stroke:none}.chartlet-plan-mark{stroke:var(--chartlet-text);stroke-opacity:.55;stroke-width:1.2}.chartlet-plan-mark-dot{fill:var(--chartlet-text);fill-opacity:.55}";
 
 /// The delta of an architecture model: the headings of the two panels, the rule between them and
 /// the ledger below.
@@ -465,7 +465,7 @@ pub(crate) fn shared_stylesheet(chart_types: &[ChartType], common: bool) -> Stri
         (DUMBBELL_STYLE, &[Rangebar]),
         (BOXPLOT_STYLE, &[Boxplot]),
         (TIMELINE_STYLE, &[Timeline]),
-        (ERROR_STYLE, &[Bar]),
+        (ERROR_STYLE, &[Bar, Line]),
         (RANGE_GROUP_STYLE, &[Rangebar]),
         (REFERENCE_STYLE, &[Bar, Rangebar, PointFigure]),
         (OUTLINE_STYLE, &[Bar]),
@@ -480,6 +480,8 @@ pub(crate) fn shared_stylesheet(chart_types: &[ChartType], common: bool) -> Stri
                 Classes,
                 Network,
                 Cycle,
+                Layers,
+                Plan,
             ],
         ),
         (SEQUENCE_STYLE, &[Sequence]),
@@ -494,6 +496,7 @@ pub(crate) fn shared_stylesheet(chart_types: &[ChartType], common: bool) -> Stri
                 Network,
                 Cycle,
                 Layers,
+                Plan,
             ],
         ),
         (STATE_STYLE, &[State]),
@@ -586,6 +589,8 @@ pub(crate) fn shared_stylesheet(chart_types: &[ChartType], common: bool) -> Stri
         // The controls of the HTML figure that any chart may have: the switch to the mobile
         // variant, at the default breakpoint, and the zoom steps. They address the wrapper
         // around the SVGs and are not scoped to a chart.
+        let every_group: String = groups.iter().map(|(group, _)| *group).collect();
+        stylesheet.push_str(&forced_colors_style(&every_group));
         stylesheet.push_str(RESPONSIVE_STYLE);
         stylesheet.push_str(&breakpoint_style(crate::spec::DEFAULT_BREAKPOINT));
         stylesheet.push_str(ZOOM_STYLE);
@@ -720,6 +725,92 @@ fn resolve_variables<'a>(declaration: &str, lookup: &impl Fn(&str) -> Option<&'a
     output
 }
 
+/// What the custom properties become where the reader's system replaces the colors of a page, such
+/// as the contrast themes of Windows. A browser forces the colors of HTML but leaves those of an
+/// SVG alone, so a chart would keep its dark text on a page that has turned black.
+///
+/// Text, outlines and surfaces take the system's own colors. A color that carries data keeps its
+/// hue, mixed half and half with the text color: that lifts it to at least 4.5:1 on the background
+/// of every contrast theme Windows ships, dark or light. The scales of heatmaps, calendars and
+/// stripes stay as they are, because their cells bring their own text colors.
+const FORCED_COLORS: &[(&str, &str)] = &[
+    ("text", "CanvasText"),
+    ("muted", "CanvasText"),
+    ("grid", "color-mix(in srgb,CanvasText 40%,Canvas)"),
+    ("zero", "CanvasText"),
+    ("accent", "color-mix(in srgb,#2563eb,CanvasText)"),
+    ("background", "Canvas"),
+    ("color-1", "color-mix(in srgb,#2563eb,CanvasText)"),
+    ("color-2", "color-mix(in srgb,#c2410c,CanvasText)"),
+    ("color-3", "color-mix(in srgb,#475569,CanvasText)"),
+    ("color-4", "CanvasText"),
+    ("node", "Canvas"),
+    ("lane", "Canvas"),
+    ("lane-head", "Canvas"),
+    ("shadow", "transparent"),
+    ("role-blue", "color-mix(in srgb,#2563eb,CanvasText)"),
+    ("role-blue-fill", "Canvas"),
+    ("role-green", "color-mix(in srgb,#15803d,CanvasText)"),
+    ("role-green-fill", "Canvas"),
+    ("role-amber", "color-mix(in srgb,#b45309,CanvasText)"),
+    ("role-amber-fill", "Canvas"),
+    ("role-teal", "color-mix(in srgb,#0f766e,CanvasText)"),
+    ("role-teal-fill", "Canvas"),
+    ("role-violet", "color-mix(in srgb,#6d28d9,CanvasText)"),
+    ("role-violet-fill", "Canvas"),
+    ("role-gray", "color-mix(in srgb,#667085,CanvasText)"),
+    ("role-gray-fill", "Canvas"),
+    ("role-red", "color-mix(in srgb,#b42318,CanvasText)"),
+    ("role-red-fill", "Canvas"),
+    ("rise", "color-mix(in srgb,#0a4f49,CanvasText)"),
+    ("fall", "color-mix(in srgb,#d03a0f,CanvasText)"),
+    ("rise-bright", "color-mix(in srgb,#089981,CanvasText)"),
+    ("fall-bright", "color-mix(in srgb,#f23645,CanvasText)"),
+    ("part-5", "color-mix(in srgb,#0f766e,CanvasText)"),
+    ("part-6", "color-mix(in srgb,#6d28d9,CanvasText)"),
+    ("part-7", "color-mix(in srgb,#b45309,CanvasText)"),
+    ("part-8", "color-mix(in srgb,#be185d,CanvasText)"),
+    ("parl-5", "color-mix(in srgb,#0f766e,CanvasText)"),
+    ("parl-6", "color-mix(in srgb,#6d28d9,CanvasText)"),
+    ("parl-7", "color-mix(in srgb,#b45309,CanvasText)"),
+    ("parl-8", "color-mix(in srgb,#be185d,CanvasText)"),
+    ("net-5", "color-mix(in srgb,#0f766e,CanvasText)"),
+    ("net-6", "color-mix(in srgb,#6d28d9,CanvasText)"),
+    ("net-7", "color-mix(in srgb,#b45309,CanvasText)"),
+    ("net-8", "color-mix(in srgb,#be185d,CanvasText)"),
+];
+
+/// The rule that applies [`FORCED_COLORS`], for the properties `stylesheet` reads. The values are
+/// important because the reader's choice of colors goes before the palette of a theme, the tokens
+/// of a chart and the overrides of a host page. The background goes with them: in an `<img>` the
+/// system colors of the chart may differ from those of the page around it.
+pub(super) fn forced_colors_style(stylesheet: &str) -> String {
+    let declarations: Vec<String> = FORCED_COLORS
+        .iter()
+        .filter(|(name, _)| stylesheet.contains(&format!("var(--chartlet-{name})")))
+        .map(|(name, value)| format!("--chartlet-{name}:{value}!important"))
+        .collect();
+    format!(
+        "@media (forced-colors:active){{.chartlet-root{{background:Canvas;{}}}}}",
+        declarations.join(";")
+    )
+}
+
+/// The colors a time layer declares itself, in forced colors: mixed with the text color of the
+/// system like the palette in [`FORCED_COLORS`]. Empty when no layer declares one.
+pub(super) fn forced_layer_style(spec: &ChartSpec, scope: &str) -> String {
+    let style = layer_rules(spec, |color| {
+        format!("color-mix(in srgb,{color},CanvasText)")
+    });
+    if style.is_empty() {
+        return style;
+    }
+    format!(
+        "@media (forced-colors:active){{{}}}",
+        scope_stylesheet(&style, scope, false)
+    )
+}
+
 /// Scopes a chart's stylesheet to its root element. An inline SVG's stylesheet applies to the
 /// whole page, so without this a later chart's rule such as `.chartlet-line` would recolor the
 /// series of an earlier one. Rules that only style the root keep their low specificity, because
@@ -816,10 +907,15 @@ fn needs_mark_extras(spec: &ChartSpec) -> bool {
 /// scoped to the chart's root ID: an inline SVG's stylesheet applies to the whole page, and two
 /// charts would otherwise recolor each other's layers.
 pub(super) fn layer_style(spec: &ChartSpec) -> String {
+    layer_rules(spec, str::to_owned)
+}
+
+/// The rules of [`layer_style`] with every declared color passed through `adjust`.
+fn layer_rules(spec: &ChartSpec, adjust: impl Fn(&str) -> String) -> String {
     let mut style = String::new();
     for (index, layer) in spec.layers().enumerate() {
         if let Some(color) = layer.resolved_color() {
-            let color = crate::color::emit(color);
+            let color = adjust(&crate::color::emit(color));
             write!(
                 style,
                 ".chartlet-style-{index}{{stroke:{color}}}.chartlet-style-{index}-swatch{{fill:{color}}}.chartlet-style-{index}-point{{fill:{color}}}"

@@ -101,8 +101,12 @@ export function contrast(a, b) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** @param {Rgb} from @param {Rgb} to @param {number} t @returns {Rgb} */
-const mix = (from, to, t) => /** @type {Rgb} */ (from.map((part, index) => part + (to[index] - part) * t));
+/**
+ * Whole channels, so that a contrast is measured on the color the file will hold.
+ *
+ * @param {Rgb} from @param {Rgb} to @param {number} t @returns {Rgb}
+ */
+const mix = (from, to, t) => /** @type {Rgb} */ (from.map((part, index) => Math.round(part + (to[index] - part) * t)));
 
 const WHITE = /** @type {Rgb} */ ([255, 255, 255]);
 const BLACK = /** @type {Rgb} */ ([0, 0, 0]);
@@ -125,7 +129,7 @@ function toContrast(color, ground, needs) {
 }
 
 const FONT_REASON =
-  "chartlet has no font setting yet (typography, #46): text is drawn and measured with its bundled sans-serif metrics, so this family is recorded here and not written to the theme file";
+  "a theme file holds colors only, so this family is recorded here and not written; to use it, set typography.family (technicalFamily for technical text) in the specification";
 
 /**
  * Turns brand values into a light theme file and a dark one, with a receipt.
@@ -328,7 +332,7 @@ export function themeFromBrand(brand) {
     .filter(([, family]) => family)
     .map(([role, family]) => ({ role, family, applied: false, metricsProfile: false, reason: FONT_REASON }));
   if (fonts.length > 0) {
-    notes.push("Fonts were not written to the theme: the renderer cannot reproduce them, so no match is promised.");
+    notes.push("Fonts were not written to the theme, which holds colors only. Set them as `typography` in the specification; a render then warns with `font_not_embedded`, because the family shows only where it is installed or loaded.");
   }
   notes.push(
     "Tokens not listed (diverging, heat and the extra series colors) keep the bundled palette. Only the contrast pairs above were measured; a chart that sets its own colors in the specification is not covered.",

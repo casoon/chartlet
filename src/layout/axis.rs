@@ -37,7 +37,7 @@ pub(crate) fn add_bottom_category_title(
 
 /// The lines of a category label: one if it fits `max_width`, otherwise two, broken at a space,
 /// before anything is shortened.
-fn label_lines(
+pub(super) fn label_lines(
     label: &str,
     max_width: f64,
     metrics: &impl TextMetrics,
@@ -121,6 +121,12 @@ pub(crate) fn warn_if_labels_thinned(
     }
 }
 
+/// Whether a value label with its baseline at `y` would run into the category labels below a plot
+/// that ends at `bottom`: their first baseline is 24 pixels below it.
+pub(crate) fn hits_category_labels(y: f64, bottom: f64) -> bool {
+    y > bottom + 24.0 - LABEL_LINE
+}
+
 /// Draws the label of a category below a plot whose categories run horizontally, centered at
 /// `x` with its first baseline at `y`, on up to two lines, see [`label_lines`].
 pub(crate) fn push_category_label(
@@ -133,6 +139,15 @@ pub(crate) fn push_category_label(
     path: &str,
 ) {
     let lines = label_lines(label, max_width, metrics, warnings, path);
+    push_label_lines(elements, lines, (x, y));
+}
+
+/// Draws the lines of a category label centered at `x`, the first with its baseline at `y`.
+pub(super) fn push_label_lines(
+    elements: &mut Vec<Element>,
+    lines: Vec<String>,
+    (x, y): (f64, f64),
+) {
     for (index, content) in lines.into_iter().enumerate() {
         elements.push(Element::Text(Text {
             x,
@@ -263,10 +278,16 @@ pub(crate) fn format_tick(value: f64, step: f64, start: f64, style: NumberStyle)
     )
 }
 
+/// The largest whole number up to which every whole number is exact.
+const EXACT_INTEGERS: f64 = 9_007_199_254_740_992.0;
+
 /// Removes binary floating-point noise (`0.07 * 100`, `0.1 + 0.2`) by keeping 12 significant
-/// digits, and normalizes `-0.0`. Rust's float formatting does not depend on the platform, so
-/// the result stays deterministic.
+/// digits, and normalizes `-0.0`; an exact whole number keeps all of its digits. Rust's float
+/// formatting does not depend on the platform, so the result stays deterministic.
 fn tidy(value: f64) -> f64 {
+    if value.fract() == 0.0 && value.abs() <= EXACT_INTEGERS {
+        return value + 0.0;
+    }
     let rounded: f64 = format!("{value:.11e}")
         .parse()
         .expect("a formatted float parses back");
@@ -288,6 +309,13 @@ fn nice_step(range: f64) -> f64 {
         10.0
     };
     nice_fraction * magnitude
+}
+
+/// Whether ticks for `range` stay apart next to `largest` once [`tidy`] has rounded them: values that
+/// differ only beyond its digits do not span an axis of their own.
+fn spans_axis(range: f64, largest: f64) -> bool {
+    let step = nice_step(range);
+    (tidy(largest + step) - tidy(largest) - step).abs() <= step / 2.0
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -392,7 +420,7 @@ impl NumericScale {
         // A power of ten below one needs a decimal for each step down: 0.1, 0.01.
         let mut decimals = 0_u8;
         let mut scaled = value;
-        while scaled < 1.0 - 1e-9 && decimals < 6 {
+        while scaled < 1.0 - 1e-9 && decimals < u8::MAX {
             scaled *= 10.0;
             decimals += 1;
         }
@@ -421,7 +449,7 @@ impl NumericScale {
         }
         min = declared_min.map_or(min, |bound| min.min(bound));
         max = declared_max.map_or(max, |bound| max.max(bound));
-        if (max - min).abs() < f64::EPSILON {
+        if (max - min).abs() < f64::EPSILON || !spans_axis(max - min, min.abs().max(max.abs())) {
             if max.abs() < f64::EPSILON {
                 min = -1.0;
                 max = 1.0;
@@ -555,6 +583,27 @@ mod tests {
         assert!(scale.max.abs() < f64::EPSILON);
         let scale = NumericScale::from_values([-10.0, 90.0].into_iter(), false, (None, None));
         assert!(scale.min < -10.0 && scale.max > 90.0);
+    }
+
+    #[test]
+    fn values_that_differ_only_in_their_last_digit_get_a_finite_scale() {
+        for values in [
+            [1.0, 1.0 + f64::EPSILON],
+            [-0.3, -0.1 - 0.2],
+            [1e9, 1e9 + 1e-6],
+            [1e17, 1e17 + 16.0],
+        ] {
+            let scale = NumericScale::from_values(values.into_iter(), false, (None, None));
+            for value in values {
+                let at = scale.map(value, 100.0, 0.0);
+                assert!((0.0..=100.0).contains(&at), "{values:?}: {at}");
+            }
+            assert!((2..=12).contains(&scale.ticks().count()), "{values:?}");
+        }
+        // Large whole numbers keep a scale of their own.
+        let whole = [1_234_567_890_123.0, 1_234_567_890_128.0];
+        let scale = NumericScale::from_values(whole.into_iter(), false, (None, None));
+        assert!(scale.max - scale.min < 10.0, "{scale:?}");
     }
 
     #[test]

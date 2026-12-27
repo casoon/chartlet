@@ -563,3 +563,52 @@ fn beeswarms_and_ridgelines_are_validated_by_name() {
         ("option_not_supported", "/showBox".to_owned())
     );
 }
+
+#[test]
+fn boxes_lie_on_their_axis() {
+    let spec = |axis: &str, content: &str| {
+        format!(
+            r#"{{"schemaVersion": 1, "type": "boxplot", "title": "T", "valueAxis": {{{axis}}}, "boxes": [{{"label": "A", {content}}}]}}"#
+        )
+    };
+    let log = r#""scale": "log""#;
+    let exact = r#""min": 0, "max": 10, "exact": true"#;
+    for (axis, content, code, path) in [
+        (
+            log,
+            r#""values": [1, 2, 3, 4, -5]"#,
+            "invalid_value",
+            "/boxes/0/values/4",
+        ),
+        (
+            log,
+            r#""min": 0, "q1": 1, "median": 2, "q3": 3, "max": 4"#,
+            "invalid_value",
+            "/boxes/0/min",
+        ),
+        (
+            exact,
+            r#""values": [1, 2, 3, 4, 50]"#,
+            "value_outside_axis",
+            "/boxes/0/values/4",
+        ),
+        (
+            exact,
+            r#""min": 0, "q1": 1, "median": 2, "q3": 3, "max": 4, "outliers": [11]"#,
+            "value_outside_axis",
+            "/boxes/0/outliers/0",
+        ),
+    ] {
+        assert_eq!(render_err(&spec(axis, content)), (code, path.to_owned()));
+    }
+    render_ok(&spec(log, r#""values": [1, 2, 3, 4, 5]"#));
+}
+
+#[test]
+fn a_whisker_without_a_value_beside_the_box_ends_at_the_box() {
+    let spec = r#"{"schemaVersion": 1, "type": "boxplot", "title": "T",
+        "boxes": [{"label": "A", "values": [-100, -100, 0, 0, 0, 0, 0, 0]}]}"#;
+    let summary = ChartSpec::from_json(spec).unwrap().boxes[0].summary();
+    assert_eq!((summary.min, summary.q1), (-25.0, -25.0));
+    assert_eq!(summary.outliers, vec![-100.0, -100.0]);
+}

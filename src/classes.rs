@@ -308,6 +308,7 @@ fn split(
                 labels: labels.clone(),
             }),
             distinct_names: false,
+            twin: None,
         });
     }
     let outer_edges: Vec<usize> = (0..edges.len())
@@ -387,6 +388,7 @@ fn split(
             labels,
         }),
         distinct_names: false,
+        twin: None,
     }
 }
 

@@ -35,7 +35,7 @@ boundaries rather than in the middle of a band.
 ## Timestamps
 
 `time` is either Unix seconds or an ISO 8601 string: `1772323200`, `"2026-03-01"`,
-`"2026-03-01T12:00:00Z"`, or `"2026-03-01T12:00:00+02:00"`; a month such as `"2026-03"` stands for its first day. A bare year such as `"1850"` stands
+`"2026-03-01T12:00:00Z"`, or `"2026-03-01T12:00:00+02:00"`; a month such as `"2026-03"` stands for its first day. Seconds count, and are written once an observation has any. A bare year such as `"1850"` stands
 for January 1st; when every observation falls on January 1st, tooltips, description and table
 label them by year.
 
@@ -175,7 +175,7 @@ between the observations that do not exist; a column stands for its own time onl
 A column is as wide as the body of a candle at the same distance: 70 % of the median distance
 between the column observations of its pane, at least one pixel and at most 16, and 32 for a single
 one. A volume pane under a candle pane therefore lines its columns up with the bodies. The value
-axis of the pane always includes zero, and a negative value draws its column downwards. The columns
+axis of the pane always includes zero, so it is never logarithmic, and a negative value draws its column downwards. The columns
 are filled in the layer's palette color or its `color`, without an outline; the legend shows three
 small columns. Each column carries the tooltip of its observation while neighbouring columns stand
 at least 4 pixels apart, the data table has a column for the layer, and the description says that
@@ -332,8 +332,8 @@ On a time chart `from` and `to` are timestamps in the same forms as a point's `t
 ```
 
 Each window is drawn from the observations inside it, with both axes fitted to them; reference
-lines and point markers at a time outside the window are left out, zones are cut at its edges or
-left out when they miss it, and every layer keeps its color and its legend
+lines and point markers at a time outside the window are left out, zones are drawn up to its edges
+(their tooltips and the description keep their own dates) or left out when they miss it, and every layer keeps its color and its legend
 entry. `from` must lie before `to` (`invalid_zoom_step`), and the window must hold at least two
 observations of one layer (`zoom_out_of_range`). The data table always lists every observation,
 and the SVG profile stays a single chart. Small multiples do not take zoom steps yet.

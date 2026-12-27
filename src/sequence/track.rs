@@ -9,7 +9,8 @@ use crate::{
 
 /// Lengthens the heads of fragments and branches in landscape, where a fragment's label and the
 /// labels of its branches sit side by side along the top of the frame: each gets as far as the
-/// next branch, or the end of the frame.
+/// next branch, the tab of a fragment inside it that begins in the same lane, or the end of the
+/// frame.
 pub(super) fn make_room_for_guards(model: &Model, slots: &mut Slots, metrics: &impl TextMetrics) {
     let track = Track::new(model, slots, 1.0);
     let guard = |label: Option<&str>| {
@@ -21,10 +22,13 @@ pub(super) fn make_room_for_guards(model: &Model, slots: &mut Slots, metrics: &i
         let end = track.frames[index].1;
         let starts = &track.branches[index];
         let needed = tab_width(fragment, metrics) + 6.0 + guard(fragment.label.as_deref());
-        let room = starts.first().copied().unwrap_or(end) - track.frames[index].0;
+        let start = track.frames[index].0;
+        let next = starts.first().copied().unwrap_or(end);
+        let room = track.guard_end(model, index, (start, next)) - start;
         slots.head[index] += (needed - room).max(0.0);
         for (number, branch) in fragment.branches.iter().enumerate() {
             let next = starts.get(number + 1).copied().unwrap_or(end);
+            let next = track.guard_end(model, index, (starts[number], next));
             let needed = 6.0 + guard(Some(branch.label.as_deref().unwrap_or("")));
             slots.branch[index][number] += (needed - (next - starts[number])).max(0.0);
         }
@@ -118,6 +122,20 @@ impl Track {
             branches,
             length: at,
         }
+    }
+
+    /// How far a label on top of fragment `index` may run that stands between `from` and `to`: to
+    /// `to`, or to the tab of a fragment inside it whose frame begins in the same lane.
+    pub(super) fn guard_end(&self, model: &Model, index: usize, (from, to): (f64, f64)) -> f64 {
+        let fragments = &model.sequence.fragments;
+        let lane = model.span(&fragments[index]).0;
+        (0..fragments.len())
+            .filter(|&other| {
+                model.depths[other] > model.depths[index] && model.span(&fragments[other]).0 == lane
+            })
+            .map(|other| self.frames[other].0)
+            .filter(|&start| from < start && start < to)
+            .fold(to, f64::min)
     }
 
     /// The track at the scale that fills `room` without growing slots by more than

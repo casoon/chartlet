@@ -127,9 +127,9 @@ by every panel (or one per panel, see [Small multiples](#small-multiples)), and 
 | `valueAxis.decimals` | integer, 0–6 | no | Fixed decimal places for values in tooltips, value labels, description and table. Axis ticks always carry as many decimals as their step (`0.0, 0.5, 1.0`). On a `time` chart every pane sets it on its own `valueAxis`. |
 | `valueAxis.min`, `valueAxis.max` | number | no | The axis reaches at least down to `min` and up to `max`; values beyond them widen it further, and each end is rounded outward to a tick. Without them, a line, time series or range bar whose values are all zero or more never gets a margin below zero (and one whose values are all zero or less none above it). Bars always start at zero. On a `time` chart every pane sets them on its own `valueAxis`. |
 | `valueAxis.thousandsSeparator` | boolean | no | `true` separates thousands in ticks, value labels, tooltips, description and table: `12,500`, or `12.500` with `locale: "de"`. Off by default, because four-digit values are often years. On a `time` chart every pane sets it on its own `valueAxis`. |
-| `valueAxis.scale` | `linear`, `log` | no | `linear` (default) or `log`: powers of ten evenly spaced, ticks at each power and, over two decades or fewer, at 2 and 5 times it. Every value, band and zone edge, reference line and declared `min`/`max` must be above zero; bars start at the bottom of the axis. Not with `stack` or an `area` layer. On a `time` chart every pane sets it on its own `valueAxis`. |
+| `valueAxis.scale` | `linear`, `log` | no | `linear` (default) or `log`: powers of ten evenly spaced, ticks at each power and, over two decades or fewer, at 2 and 5 times it. Every value, band and zone edge, reference line and declared `min`/`max` must be above zero; bars start at the bottom of the axis. Not with `stack`, a waterfall, an `area` or a `column` layer. On a `time` chart every pane sets it on its own `valueAxis`. |
 | `valueAxis.step` | number above 0 | no | The distance between ticks instead of a round step chosen from the values. |
-| `valueAxis.exact` | boolean | no | `true` makes `min` and `max` the ends of the axis — both are required, every value has to lie between them, and the ticks sit on multiples of the step between them: `{ "min": -2.5, "max": 3.5, "step": 1, "exact": true }` runs from −2.5 to 3.5 with ticks at −2, −1, 0 … 3 and the zero line. A bar chart's exact axis includes zero. Not with a logarithmic axis or a stack. |
+| `valueAxis.exact` | boolean | no | `true` makes `min` and `max` the ends of the axis — both are required, every value has to lie between them, and the ticks sit on multiples of the step between them: `{ "min": -2.5, "max": 3.5, "step": 1, "exact": true }` runs from −2.5 to 3.5 with ticks at −2, −1, 0 … 3 and the zero line. The exact axis of bars, waterfalls, areas and columns includes zero. Not with a logarithmic axis or a stack. |
 | `valueAxis.unit` | string, up to 20 characters | no | `time` (per pane) and `multiples`: the unit of the values, such as `W/m²`. It follows the top tick label (`4 W/m²`) and the column names of the data table, and costs no height, unlike a title above the plot. |
 | `valueAxis.reverse` | boolean | no | `true` runs the axis the other way, larger values down (or left on horizontal bars), as records such as δ18O are conventionally drawn. |
 
@@ -139,11 +139,11 @@ Rules:
   `invalid_decimals`.
 - A `step` of zero or less is `invalid_value`; a step that gives more than 50 ticks across the
   values and declared ends, or fewer than two on an exact axis, is `invalid_axis_range` at `step`.
-- `exact` without both `min` and `max`, or a bar chart's exact axis that leaves out zero, is
-  `invalid_axis_range`; a value outside an exact axis is `value_outside_axis`.
+- `exact` without both `min` and `max`, or an exact axis of bars, waterfalls, areas or columns that
+  leaves out zero, is `invalid_axis_range`; a value outside an exact axis is `value_outside_axis`.
 - On a logarithmic axis a value, edge or bound of zero or less is `invalid_value`; `log` with a
-  stack or an `area` layer, `step` or `exact` with `log`, `exact` with a stack and `unit` on any
-  other type than `time` or `multiples` are `option_not_supported`.
+  stack, a waterfall, an `area` or a `column` layer, `step` or `exact` with `log`, `exact` with a
+  stack and `unit` on any other type than `time` or `multiples` are `option_not_supported`.
 
 ## Bar and line charts
 
@@ -222,7 +222,8 @@ Rules:
 | `zoomSteps` | array, 2–4 | no | `{ "label", "from", "to" }` windows selectable in the HTML output; `from` and `to` are times. Each window must hold at least two observations of one layer, and the chart is redrawn from the observations inside it. |
 
 A time is Unix seconds between 1700-01-01 and 2200-01-01, an ISO 8601 date such as `2026-03-01` or
-`2026-03-01T12:00:00Z`, or a bare year such as `"1850"` (January 1st).
+`2026-03-01T12:00:00Z`, a month such as `"2026-03"` (its first day), or a bare year such as `"1850"`
+(January 1st).
 
 ### Layers
 

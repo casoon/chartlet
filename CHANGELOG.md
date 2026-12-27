@@ -21,6 +21,106 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **npm:** with `binary` or `CHARTLET_BIN`, `renderChart` and `inspectChart` report the CLI's own
   error for an option it refuses, instead of `EPIPE`, which a large specification caused every time
   and a small one at random.
+- **Charts:** in forced colors, such as the contrast themes of Windows, text, outlines and series
+  stay legible instead of keeping dark text on a black page. Details:
+  [Accessibility](https://casoon.github.io/chartlet/docs/guides/accessibility/).
+- **Value axis:** the values of box plots, the totals of waterfalls and the error bars of series are
+  checked against a logarithmic or exact axis like every other value, instead of being drawn
+  outside the plot. A waterfall refuses a logarithmic axis, which never finished rendering.
+- **Bars:** bars colored by group are drawn on a logarithmic axis.
+- **Bars:** a zoomed view draws the error bars of its own categories, and a series with too few values
+  in a stack with `valueAxis.step` is refused instead of stopping the render.
+- **Bars, waterfalls:** the value label of a bar that reaches down to the category labels stands
+  above the bar instead of on top of them; the same goes for the total of a negative stack.
+- **Stacked bars, waterfalls:** totals that cancel out read `0` instead of a tiny remainder.
+- **Stacked bars:** shares of a percent stack are written with at most one decimal and follow
+  `valueAxis.decimals`.
+- **Numbers:** whole numbers of more than twelve digits keep all of them, and ticks of a logarithmic
+  axis below 0.000001 no longer read `0.000000`.
+- **Box plots:** a whisker never ends inside its box, so the minimum is never above the first quartile.
+- **Survival curves:** the median is the time at which exactly half are left, where it could be one
+  event late; in German, small p values have a decimal comma.
+- **Scatter plots:** the fitted line, its r² and its description are right for very small numbers,
+  and the line ends at the edge of the plot.
+- **Heatmaps:** the key of a diverging scale gives the ends of the scale, not the smallest and
+  largest value.
+- **Waffles:** parts that add up to the total are accepted where rounding made their sum larger.
+- **Treemaps:** very small items stay visible instead of getting a negative width.
+- **Parliaments:** seat numbers beyond any count are refused instead of overflowing.
+- **Plans:** the legend of the phases has the size and color of every other legend, also in the
+  dark theme.
+- **Stylesheet:** with `styles: "external"`, layer stacks and plans are no longer drawn in black, and
+  the error bars of line charts are visible.
+- **MCP:** `chartlet_theme_from_brand` no longer says that chartlet has no font setting; it points to
+  `typography` in the specification.
+- **Docs:** size, budget and render times are measured for 0.28, and the support matrix lists
+  Markdown and all nine MCP tools.
+- **npm:** with `binary` or `CHARTLET_BIN`, `renderChart` no longer applies a `chartlet.theme.json`
+  from the working directory, so that both renderers give the same output.
+- **npm:** the manifest names the bundled theme that was applied, and the `chartlet` command writes it
+  byte for byte like the Rust CLI.
+- **npm:** `--strict --advice`, and `strict` with `advice` in `renderChartDetailed`, report the help
+  for the warnings they reject.
+- **npm:** `chartlet stylesheet | head` ends quietly instead of with an `EPIPE` error.
+- **MCP:** `chartlet_theme_from_brand` measures the contrast of the color it writes, not of the
+  unrounded one, which could fall just below the ratio the receipt named.
+- **MCP:** `chartlet_inspect_data` reads months such as `2026-01` as times, and a number too large to
+  hold no longer fails the call.
+- **MCP:** `chartlet_explain` returns the facts of every panel of small multiples of bars.
+- **Schema:** the patterns are valid with the `u` flag, so that strict validators compile both schemas.
+- **CLI:** `chartlet mdbook` keeps a chart whole when its description has a blank line, which ended
+  the HTML block in the middle of the figure.
+- **Charts:** small multiples of bars draw the `title` of a panel's `valueAxis` instead of dropping it.
+- **Charts:** narrow small multiples of bars leave out the values or widen the canvas, with a
+  warning, instead of drawing the bars backwards; the axis title of a dendrogram stays on the canvas.
+- **Line charts:** the first and the last category label stay on the canvas, and labels wrap onto a second
+  line before they are shortened.
+- **Line charts:** values that differ only in their last digit are drawn instead of producing
+  invalid coordinates.
+- **Scatter plots:** the size legend wraps on a narrow canvas, and long named ticks at the edges stay on it.
+- **Bars, range bars:** on a narrow canvas long category labels give way to the plot, and values that
+  would leave the canvas are left out with `value_labels_omitted`.
+- **Radar charts:** the values of rings that lie close together are thinned instead of overlapping.
+- **Time charts:** the seconds of a timestamp are no longer dropped, and spans of less than an hour
+  have time ticks.
+- **Time charts:** a zoom window without candles no longer stops the render, and a zone that reaches
+  beyond a window keeps its own dates in tooltip and description.
+- **Time charts:** on a reversed value axis, candle bodies and zones have their full height.
+- **Time charts:** the band of a step line steps with it.
+- **Time charts:** columns on a logarithmic axis, areas or columns on an exact axis without zero and
+  an exact axis on a stack are refused instead of drawn wrongly. Details:
+  [Value axis](https://casoon.github.io/chartlet/docs/reference/specification/#value-axis).
+- **Time charts:** a malformed offset such as `+1é1` is refused instead of stopping the render.
+- **Timelines:** ticks with a time of day, the labels of close markers and the dates beside long
+  phases no longer overlap or leave the canvas; what has no room is reported. An unfinished phase is
+  never "100% done".
+- **Calendars:** with `locale: "de"`, tooltips, description and table write `01.03.2024`; the
+  color key fits a narrow canvas.
+- **Schema:** `time` accepts a month such as `"2026-03"`, as the CLI does.
+- **Flow charts:** steps of one lane no longer lie on top of each other when the specification lists
+  the lanes interleaved, and a lane without steps keeps its name on a landscape canvas.
+- **Diagrams:** the canvas of flow charts, state, class and architecture diagrams holds every step
+  and frame; some were cut off at its edge.
+- **Class diagrams and trees:** cardinalities, and the links of landscape trees, no longer run under
+  a box or into the label of their relation.
+- **Architecture:** the panel before a change shows a replaced component with its old name, technology
+  and kind instead of those of its replacement; its signs stand clear of the type tags and have
+  German tooltips.
+- **Sankey diagrams:** a flow back stays on the canvas, and the warning about a shortened label
+  points to the node it concerns.
+- **Plans and value chain maps:** the legend of the phases wraps on a narrow canvas, and a value
+  chain map that is too low grows, with `canvas_too_small`, instead of losing its axis.
+- **Sequence diagrams:** in landscape, the conditions of nested fragments that begin at the same
+  message stand beside each other.
+- **Kanban boards:** a long column label ends before the count.
+- **Mobile variant:** rendered alone, its `canvas_too_small` names `/mobile/width` or
+  `/mobile/height`.
+- **German:** the tooltips of value chain maps and kanban limits are translated.
+
+### Security
+
+- **Dependencies:** `serde_json` 1.0.157 replaces a version with three published advisories, and
+  `serde` 1.0.230 one that was withdrawn.
 
 ## [0.28.0] - 2026-11-26
 

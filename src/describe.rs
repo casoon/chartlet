@@ -167,11 +167,12 @@ fn describe_stack(spec: &ChartSpec, dataset: &Dataset, show: &impl Fn(f64) -> St
                 .iter()
                 .enumerate()
                 .map(|(index, category)| {
-                    let total = dataset
-                        .series
-                        .iter()
-                        .filter_map(|series| series.values[index])
-                        .sum::<f64>();
+                    let total = crate::sums::sum(
+                        dataset
+                            .series
+                            .iter()
+                            .filter_map(|series| series.values[index]),
+                    );
                     (total, category.as_str())
                 })
                 .collect();
@@ -533,10 +534,8 @@ fn stacked_description(spec: &ChartSpec) -> String {
             .data_layers()
             .filter(|entry| entry.pane == pane_index)
             .collect();
-        for entry in layers
-            .iter()
-            .filter(|entry| entry.layer.mark == spec::Mark::Ohlc)
-        {
+        // A zoom window can leave a candlestick layer without candles.
+        for entry in layers.iter().filter(|entry| !entry.layer.data.is_empty()) {
             let precision = spec.layer_precision(entry.layer, zone);
             description.push_str(&ohlc::describe(spec, *entry, zone, precision, style));
         }

@@ -205,3 +205,55 @@ fn small_multiples_are_validated_by_name() {
         ("option_not_supported", "/panes/0/title".to_owned())
     );
 }
+
+#[test]
+fn a_panel_of_bars_writes_the_title_of_its_value_axis_with_the_unit() {
+    let svg =
+        render_ok(&PANEL_BARS.replace(r#""unit": "MB""#, r#""title": "Peak use", "unit": "MB""#))
+            .content;
+    assert!(svg.contains(">Peak use (MB)</text>"), "{svg}");
+    let svg = render_ok(&PANEL_BARS.replace(r#""unit": "MB""#, r#""title": "Peak use""#)).content;
+    assert!(svg.contains(">Peak use</text>"), "{svg}");
+}
+
+#[test]
+fn narrow_panels_of_bars_grow_the_canvas_instead_of_turning_inside_out() {
+    let narrow = PANEL_BARS.replace(
+        r#""width": 900"#,
+        r#""width": 240, "showValues": true, "columns": 2"#,
+    );
+    let output = render_ok(&narrow);
+    let codes: Vec<&str> = output.warnings.iter().map(|warning| warning.code).collect();
+    assert!(codes.contains(&"value_labels_omitted"), "{codes:?}");
+    assert!(!output.content.contains("class=\"chartlet-value\""));
+    // Longer bars reach further right: the first and the third of the first panel.
+    let ends: Vec<f64> = output
+        .content
+        .split("<rect ")
+        .filter(|rect| rect.contains("class=\"chartlet-bar\""))
+        .map(|rect| {
+            let read = |name: &str| -> f64 {
+                let rest = rect.split(&format!("{name}=\"")).nth(1).expect("present");
+                rest.split('"').next().unwrap().parse().expect("a number")
+            };
+            read("x") + read("width")
+        })
+        .collect();
+    assert!(ends[0] + 5.0 < ends[2], "{ends:?}");
+
+    let three = narrow
+        .replace(r#""columns": 2"#, r#""columns": 3"#)
+        .replace(
+            r#""panes": ["#,
+            r#""panes": [{"title": "Start", "values": [1, 2, 3]},"#,
+        );
+    let output = render_ok(&three);
+    assert!(
+        output
+            .warnings
+            .iter()
+            .any(|warning| (warning.code, warning.path.as_str()) == ("canvas_too_small", "/width")),
+        "{:?}",
+        output.warnings
+    );
+}

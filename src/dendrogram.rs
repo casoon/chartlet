@@ -9,7 +9,8 @@ use crate::{
     diagram::{pixels, polyline, warn_growth_advising},
     error::ChartWarning,
     layout::{
-        LABEL_SIZE, NARROW, NumericScale, count, fit_text, format_value, push_title, title_extra,
+        LABEL_SIZE, NARROW, NumericScale, WithReserve, count, fit_text, format_value, keep_inside,
+        push_title, title_extra,
     },
     metrics::TextMetrics,
     scene::{Element, Line, Scene, Text, TextAnchor},
@@ -216,12 +217,14 @@ pub(crate) fn layout(
             content: scale.tick_label(tick, style),
         }));
     }
+    let axis_title = text::distance_axis(spec.locale, linkage(spec));
+    let title_width = WithReserve(metrics).width(&axis_title, LABEL_SIZE);
     elements.push(Element::Text(Text {
-        x: f64::midpoint(start, end),
+        x: keep_inside(f64::midpoint(start, end), title_width, page_width),
         y: axis_y + 36.0,
         class: "chartlet-axis-title",
         anchor: TextAnchor::Middle,
-        content: text::distance_axis(spec.locale, linkage(spec)),
+        content: axis_title,
     }));
     // Where every cluster stands: an item at distance 0 on its row, a join at its distance
     // halfway between its parts.

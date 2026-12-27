@@ -13,12 +13,15 @@ use crate::{
     layout::{count, fit_text, push_title, title_extra},
     metrics::TextMetrics,
     scene::{Element, Scene, TextAnchor},
-    spec::{ChartSpec, KanbanCardSpec, KanbanColumnSpec, KanbanSpec},
+    spec::{ChartSpec, KanbanCardSpec, KanbanColumnSpec, KanbanSpec, Locale},
     text,
 };
 
 const SIZE: f64 = 12.0;
 const SMALL: f64 = 11.0;
+/// The size of a column's label, with the share by which its bold letters run wider than the
+/// regular ones the metrics measure.
+const HEAD: f64 = 13.0 * 1.08;
 const LINE: f64 = 14.0;
 /// The padding inside a card, and the space between cards, lanes and a lane's edge.
 const PAD: f64 = 8.0;
@@ -79,7 +82,7 @@ fn push_header(
     elements: &mut Vec<Element>,
     (index, column): (usize, &KanbanColumnSpec),
     (x, y, width): (f64, f64, f64),
-    (warnings, metrics): (&mut Vec<ChartWarning>, &impl TextMetrics),
+    (warnings, metrics, locale): (&mut Vec<ChartWarning>, &impl TextMetrics, Locale),
 ) {
     let over = column.exceeds_limit();
     let load = load(column);
@@ -91,7 +94,7 @@ fn push_header(
         fit_text(
             &column.label,
             width - 3.0 * PAD - load_width,
-            SIZE,
+            HEAD,
             metrics,
             warnings,
             &format!("/kanban/columns/{index}/label"),
@@ -112,7 +115,7 @@ fn push_header(
         elements.push(circle(
             (sign_x, y + 17.0, 7.0),
             "chartlet-kan-sign",
-            Some(format!("{}: over the limit", column.label)),
+            Some(text::kanban_over_limit(locale, &column.label)),
         ));
         elements.push(text(
             (sign_x, y + 21.0),
@@ -286,7 +289,7 @@ pub(crate) fn layout(
             &mut elements,
             (index, column),
             (x, y, lane_width),
-            (warnings, metrics),
+            (warnings, metrics, spec.locale),
         );
         let mut card_y = y + HEADER;
         for card in &cards[index] {

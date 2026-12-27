@@ -351,3 +351,94 @@ fn a_timeline_shows_progress_and_can_bundle_rows_by_group() {
     let error = render_json(ungrouped, RenderFormat::Svg, &RenderOptions::default()).unwrap_err();
     assert_eq!(error.path, "/timeline/groupRows");
 }
+
+/// A timeline of the given items, with further fields of the chart and of the timeline block.
+fn plan(items: &str, chart: &str, block: &str) -> String {
+    format!(
+        r#"{{"schemaVersion": 1, "type": "timeline", "title": "Plan"{chart}, "timeline": {{"items": [{items}]{block}}}}}"#
+    )
+}
+
+#[test]
+fn ticks_with_a_time_of_day_keep_apart_and_short_timelines_have_some() {
+    let two_days = r#"{"label": "Deploy", "start": "2026-03-01T06:00", "end": "2026-03-01T18:00"},
+        {"label": "Check", "start": "2026-03-02T06:00", "end": "2026-03-03T18:00"}"#;
+    let ticks = placed_texts(&render_ok(&plan(two_days, "", "")).content, "chartlet-tick");
+    assert!(ticks.len() >= 2, "{ticks:?}");
+    assert!(
+        ticks.windows(2).all(|pair| pair[1].0 - pair[0].0 > 100.0),
+        "{ticks:?}"
+    );
+    let minutes = r#"{"label": "Deploy", "start": "2026-03-01T12:05", "end": "2026-03-01T12:50"}"#;
+    let ticks = placed_texts(&render_ok(&plan(minutes, "", "")).content, "chartlet-tick");
+    assert!(ticks.len() >= 2, "{ticks:?}");
+}
+
+#[test]
+fn dates_without_room_are_left_out_with_a_warning() {
+    let item =
+        r#"{"label": "A long phase", "start": "2026-03-01T06:00", "end": "2026-05-10T18:00"}"#;
+    let output = render_ok(&plan(item, r#", "width": 500, "showValues": true"#, ""));
+    assert_eq!(placed_texts(&output.content, "chartlet-value").len(), 0);
+    let codes: Vec<&str> = output.warnings.iter().map(|warning| warning.code).collect();
+    assert_eq!(codes, ["value_labels_omitted"]);
+    let wide = render_ok(&plan(item, r#", "width": 900, "showValues": true"#, ""));
+    assert_eq!(placed_texts(&wide.content, "chartlet-value").len(), 1);
+}
+
+#[test]
+fn marker_labels_stay_apart_and_on_the_canvas() {
+    let item = r#"{"label": "Build", "start": "2026-03-01", "end": "2026-05-10"}"#;
+    let markers = |list: &str| plan(item, "", &format!(r#", "markers": [{list}]"#));
+    let class = "chartlet-timeline-marker-label";
+    let output = render_ok(&markers(
+        r#"{"label": "Acceptance test", "at": "2026-04-10"}, {"label": "Release candidate", "at": "2026-04-12"}"#,
+    ));
+    assert!(output.warnings.is_empty(), "{:?}", output.warnings);
+    let labels = placed_texts(&output.content, class);
+    assert!(labels[1].0 - labels[0].0 > 80.0, "{labels:?}");
+    // Three labels at almost one place cannot all stand beside their lines.
+    let output = render_ok(&markers(
+        r#"{"label": "Acceptance test", "at": "2026-04-10"}, {"label": "Release candidate", "at": "2026-04-11"}, {"label": "Public release", "at": "2026-04-12"}"#,
+    ));
+    assert!(
+        output
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "label_overlap"
+                && warning.path.starts_with("/timeline/markers/"))
+    );
+    let edge = plan(
+        item,
+        r#", "width": 360"#,
+        r#", "markers": [{"label": "Final acceptance", "at": "2026-05-10"}]"#,
+    );
+    let labels = placed_texts(&render_ok(&edge).content, class);
+    assert!(labels[0].0 < 320.0, "{labels:?}");
+}
+
+#[test]
+fn month_ticks_of_a_narrow_timeline_keep_apart() {
+    let mut spec: serde_json::Value =
+        serde_json::from_str(include_str!("../../examples/product-roadmap.json")).expect("JSON");
+    spec["width"] = 480.into();
+    spec.as_object_mut().expect("an object").remove("mobile");
+    let ticks = placed_texts(&render_ok(&spec.to_string()).content, "chartlet-tick");
+    assert_eq!(ticks[0].2, "2027-04");
+    assert!(
+        ticks.windows(2).all(|pair| pair[1].0 - pair[0].0 > 48.0),
+        "{ticks:?}"
+    );
+}
+
+#[test]
+fn an_unfinished_phase_is_never_all_done() {
+    let phase = |progress: &str| {
+        let item = format!(
+            r#"{{"label": "Build", "start": "2026-03-01", "end": "2026-05-10", "progress": {progress}}}"#
+        );
+        render_ok(&plan(&item, "", "")).content
+    };
+    assert!(phase("0.996").contains("99% done"));
+    assert!(phase("1").contains("100% done"));
+}

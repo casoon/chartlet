@@ -2,7 +2,7 @@
 //! from a step to itself.
 
 use super::{
-    LINE, LOOP, SOCKET,
+    LINE, LOOP, SOCKET, SUBLABEL_SIZE,
     labels::{Fault, Lines, Rect, overlap},
     measure::Model,
     model::{End, Ends, Shape},
@@ -23,6 +23,9 @@ use crate::{
 const HOP_REACH: f64 = 4.0;
 const HOP_HEIGHT: f64 = 4.0;
 const HOP_CLEAR: f64 = 12.0;
+
+/// How far the text at an end of an edge stands from the mark there, along the line.
+pub(super) const END_TEXT_GAP: f64 = 8.0;
 
 /// Where an edge ends: its tip and the direction the line runs into it.
 type EndPlace = ((f64, f64), (f64, f64));
@@ -49,7 +52,7 @@ fn push_ends(
 }
 
 /// How far a mark at the end of an edge reaches back along the line.
-fn end_length(end: End) -> f64 {
+pub(super) fn end_length(end: End) -> f64 {
     match end {
         End::None | End::Socket => 0.0,
         End::Arrow | End::Open => HEAD,
@@ -120,7 +123,7 @@ fn end_marker(
 /// The text at an end of an edge, such as a cardinality, beside the line a little way from the
 /// mark.
 fn end_text(text: &str, end: End, at: (f64, f64), direction: (f64, f64)) -> Text {
-    let reach = end_length(end) + 8.0;
+    let reach = end_length(end) + END_TEXT_GAP;
     // On the left of the line, or above it, where the labels of the edges do not stand.
     let mut side = (-direction.1, direction.0);
     if side.0 > 1e-6 || (side.0.abs() <= 1e-6 && side.1 > 0.0) {
@@ -134,10 +137,11 @@ fn end_text(text: &str, end: End, at: (f64, f64), direction: (f64, f64)) -> Text
         x,
         y: y + 4.0,
         class: "chartlet-flow-card",
-        anchor: if side.0 >= 0.0 {
-            TextAnchor::Start
-        } else {
+        // Above a line that runs into its step from the left, the text ends before the step.
+        anchor: if side.0 < 0.0 || direction.0 > 0.0 {
             TextAnchor::End
+        } else {
+            TextAnchor::Start
         },
         content: text.to_owned(),
     }
@@ -480,6 +484,7 @@ impl Plan {
         let mut placed: Vec<(f64, f64, f64, f64)> = (0..model.diagram.nodes.len())
             .map(|node| self.node_box(model, node))
             .collect();
+        placed.extend(end_text_boxes(elements, metrics));
         // In portrait the borders of the frames are kept clear too, as thin boxes.
         let borders: Vec<(f64, f64, f64, f64)> = self
             .group_frames(model, metrics)
@@ -712,6 +717,24 @@ impl Plan {
             });
         }
     }
+}
+
+/// The boxes of the texts at the ends of the edges drawn so far.
+fn end_text_boxes(elements: &[Element], metrics: &impl TextMetrics) -> Vec<Rect> {
+    elements
+        .iter()
+        .filter_map(|element| match element {
+            Element::Text(text) if text.class == "chartlet-flow-card" => {
+                let width = metrics.width(&text.content, SUBLABEL_SIZE);
+                let left = match text.anchor {
+                    TextAnchor::End => text.x - width,
+                    _ => text.x,
+                };
+                Some((left, text.y - 9.0, width, 12.0))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The place a label takes where none is free: its fault, its lines, its text and its anchor.

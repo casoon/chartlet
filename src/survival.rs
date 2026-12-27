@@ -68,19 +68,14 @@ fn percent(spec: &ChartSpec, value: f64, decimals: u8) -> String {
 
 /// A p value as written: `< 0.001` below that, else three decimals.
 fn p_text(spec: &ChartSpec, p: f64) -> String {
+    let style = NumberStyle {
+        decimals: Some(3),
+        ..spec.number_style()
+    };
     if p < 0.001 {
-        "< 0.001".to_owned()
+        format!("< {}", format_value(0.001, style))
     } else {
-        format!(
-            "= {}",
-            format_value(
-                p,
-                NumberStyle {
-                    decimals: Some(3),
-                    ..spec.number_style()
-                },
-            )
-        )
+        format!("= {}", format_value(p, style))
     }
 }
 

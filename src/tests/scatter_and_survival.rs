@@ -426,3 +426,156 @@ fn sizes_are_validated_by_name() {
         ("option_not_supported", "/scatter/sizeTitle".to_owned())
     );
 }
+
+#[test]
+fn a_fitted_line_does_not_depend_on_the_size_of_its_numbers() {
+    let spec = |points: &str| {
+        format!(
+            r#"{{"schemaVersion": 1, "type": "scatter", "title": "Fit", "width": 640, "height": 360,
+                "scatter": {{"regression": true, "points": [{points}]}}}}"#
+        )
+    };
+    // The same four points, r² = 0.2, in units a billion times apart.
+    for unit in ["", "e-9"] {
+        let points: Vec<String> = [(1, 1), (2, 3), (3, 1), (4, 3)]
+            .iter()
+            .map(|(x, y)| format!(r#"{{"x": {x}{unit}, "y": {y}{unit}}}"#))
+            .collect();
+        let html = html_ok(&spec(&points.join(",")));
+        assert!(html.contains("+ 0.400 x, r² = 0.200."), "{unit}: {html}");
+    }
+    let shallow = html_ok(&spec(
+        r#"{"x": 0, "y": 1}, {"x": 1000, "y": 1.2}, {"x": 2000, "y": 1.4}"#,
+    ));
+    assert!(shallow.contains("y = 1.000 + 0.000200 x"), "{shallow}");
+    let flat = html_ok(&spec(
+        r#"{"x": 0.1, "y": 0.3}, {"x": 0.2, "y": 0.3}, {"x": 0.4, "y": 0.3}"#,
+    ));
+    assert!(flat.contains("y = 0.300 + 0.000 x, r² = 1.000."), "{flat}");
+}
+
+#[test]
+fn a_fitted_line_ends_at_the_edge_of_the_plot() {
+    let spec = r#"{"schemaVersion": 1, "type": "scatter", "title": "Fit", "width": 640, "height": 360,
+        "scatter": {"regression": true, "yRange": [0, 10], "points": [
+            {"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 2, "y": 0}, {"x": 3, "y": 10}, {"x": 4, "y": 10}]}}"#;
+    let svg = render_ok(spec).content;
+    let read = |line: &str, name: &str| -> f64 {
+        line.split(&format!("{name}=\""))
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("a coordinate")
+            .parse()
+            .expect("a number")
+    };
+    let lines = |class: &str| -> Vec<&str> {
+        svg.split("<line ")
+            .skip(1)
+            .filter(|line| line.contains(class))
+            .collect()
+    };
+    let grid: Vec<f64> = lines("chartlet-grid")
+        .into_iter()
+        .chain(lines("chartlet-zero"))
+        .flat_map(|line| [read(line, "y1"), read(line, "y2")])
+        .collect();
+    let (top, bottom) = (
+        grid.iter().copied().fold(f64::MAX, f64::min),
+        grid.iter().copied().fold(f64::MIN, f64::max),
+    );
+    let fit = lines("chartlet-sc-fit")[0];
+    for y in [read(fit, "y1"), read(fit, "y2")] {
+        assert!(
+            y >= top - 0.01 && y <= bottom + 0.01,
+            "{y} outside {top} to {bottom}"
+        );
+    }
+}
+
+#[test]
+fn the_median_survival_is_the_time_at_which_half_are_left() {
+    for count in [10_u32, 24, 30, 100] {
+        let observations: Vec<String> = (1..=count)
+            .map(|time| format!(r#"{{"time": {time}}}"#))
+            .collect();
+        let spec = format!(
+            r#"{{"schemaVersion": 1, "type": "survival", "title": "T", "survival": {{"groups": [{{"label": "A", "observations": [{}]}}]}}}}"#,
+            observations.join(",")
+        );
+        let curve = ChartSpec::from_json(&spec)
+            .unwrap()
+            .survival
+            .unwrap()
+            .groups[0]
+            .curve();
+        assert_eq!(curve.median, Some(f64::from(count / 2)), "{count}");
+    }
+}
+
+#[test]
+fn a_small_p_value_is_written_in_the_language_of_the_chart() {
+    let group = |label: &str, from: u32| {
+        let observations: Vec<String> = (from..from + 20)
+            .map(|time| format!(r#"{{"time": {time}}}"#))
+            .collect();
+        format!(
+            r#"{{"label": "{label}", "observations": [{}]}}"#,
+            observations.join(",")
+        )
+    };
+    let spec = format!(
+        r#"{{"schemaVersion": 1, "type": "survival", "title": "T", "survival": {{"logRank": true, "groups": [{}, {}]}}}}"#,
+        group("A", 1),
+        group("B", 100)
+    );
+    assert!(html_ok(&spec).contains("p &lt; 0.001"));
+    assert!(html_ok(&german(&spec, "survival")).contains("p &lt; 0,001"));
+}
+
+#[test]
+fn the_size_legend_wraps_on_a_narrow_canvas() {
+    for width in [320_u32, 240] {
+        let svg = render_ok(&example_at("product-portfolio", width)).content;
+        assert_eq!(
+            outside(&svg, "chartlet-legend", f64::from(width), 0.0),
+            [],
+            "{width}"
+        );
+        assert_eq!(svg.matches("class=\"chartlet-sc-ref\"").count(), 3);
+        // The plot starts below the last row.
+        let lowest = placed_texts(&svg, "chartlet-legend")
+            .iter()
+            .fold(0.0, |low: f64, (_, y, _)| low.max(*y));
+        let highest_tick = placed_texts(&svg, "chartlet-tick")
+            .iter()
+            .fold(f64::MAX, |high: f64, (_, y, _)| high.min(*y));
+        assert!(lowest + 12.0 < highest_tick, "{lowest} {highest_tick}");
+    }
+}
+
+#[test]
+fn named_ticks_stay_on_the_canvas() {
+    let mut spec: serde_json::Value =
+        serde_json::from_str(&example_at("genome-scan", 900)).unwrap();
+    for tick in spec["scatter"]["xTicks"].as_array_mut().unwrap() {
+        let label = tick["label"].as_str().unwrap().to_owned();
+        tick["label"] = format!("{label} Bundesverwaltungsangelegenheiten").into();
+    }
+    for width in [900_u32, 200] {
+        spec["width"] = width.into();
+        let output = render_ok(&spec.to_string());
+        let named: Vec<_> = placed_texts(&output.content, "chartlet-tick")
+            .into_iter()
+            .filter(|(_, _, text)| text.contains("Bundes"))
+            .collect();
+        assert_ne!(named, []);
+        for (x, _, text) in named {
+            let half = BuiltinMetrics.width(&text, 12.0) / 2.0;
+            assert!(
+                x - half >= 0.0 && x + half <= f64::from(width),
+                "{text} at {x}"
+            );
+        }
+        assert_eq!(has_warning(&output, "text_truncated"), width == 200);
+    }
+}

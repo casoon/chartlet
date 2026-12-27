@@ -1340,6 +1340,55 @@ fn every_mobile_variant_matches_its_reviewed_svg() {
     }
 }
 
+/// The classes named in the selectors of `css` for which `keep` holds.
+fn styled_classes(css: &str, keep: impl Fn(&str) -> bool) -> std::collections::BTreeSet<&str> {
+    css.split('}')
+        .filter_map(|rule| rule.rsplit_once('{'))
+        .flat_map(|(selectors, _)| selectors.split(','))
+        .filter(|selector| keep(selector))
+        .flat_map(|selector| selector.split(['.', ' ', ':', '>', '{']))
+        .filter(|name| name.starts_with("chartlet-"))
+        .collect()
+}
+
+/// With external styles the shared stylesheet styles whatever the chart's own one would, except
+/// for the declared layer colors, which the SVG still carries itself.
+#[test]
+fn the_shared_stylesheet_styles_every_class_of_every_example() {
+    let sheet = chartlet::stylesheet();
+    for &(name, specification, inline) in EXAMPLES {
+        let external = render_json(
+            specification,
+            RenderFormat::Svg,
+            &RenderOptions {
+                styles: chartlet::Styles::External,
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap_or_else(|error| panic!("{name} should render: {error}"))
+        .content;
+        let chart_type = attributes(&external, "class")[0]
+            .split(' ')
+            .find(|class| class.starts_with("chartlet-type-"))
+            .unwrap_or_else(|| panic!("{name} should name its type"));
+        // A theme is a second class on the root: `.chartlet-type-flow.chartlet-look-editorial`.
+        let scopes = [format!(".{chart_type} "), format!(".{chart_type}.")];
+        let (style, body) = inline.split_once("</style>").expect("a style");
+        let shared = styled_classes(&sheet, |selector| {
+            selector.contains(".chartlet-root")
+                || scopes.iter().any(|scope| selector.contains(scope))
+        });
+        let own = styled_classes(style, |_| true);
+        for class in attributes(body, "class")
+            .into_iter()
+            .flat_map(|classes| classes.split(' '))
+            .filter(|class| own.contains(class) && !class.starts_with("chartlet-style-"))
+        {
+            assert!(shared.contains(class), "{name}: {class} of {chart_type}");
+        }
+    }
+}
+
 /// The views besides the default view are reference output too.
 #[test]
 fn every_view_matches_its_reviewed_svg() {

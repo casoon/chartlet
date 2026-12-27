@@ -1,8 +1,8 @@
 use super::untagged::NO_VARIANT;
 use super::{
-    AxisScale, BoxDisplay, ChartSpec, ChartType, LegendPlacement, MAX_AXIS_TICKS, MAX_DECIMALS,
-    Mark, Orientation, PaneSpec, RangeDisplay, RangeSort, Stack, Theme, Tooltips, ValueAxisSpec,
-    ValueFormat, type_name,
+    AxisScale, BoxDisplay, ChartSpec, ChartType, LayerSpec, LegendPlacement, MAX_AXIS_TICKS,
+    MAX_DECIMALS, Mark, Orientation, PaneSpec, RangeDisplay, RangeSort, Stack, Theme, Tooltips,
+    ValueAxisSpec, ValueFormat, type_name,
 };
 use crate::error::ChartError;
 
@@ -43,10 +43,10 @@ impl ChartSpec {
         Ok(())
     }
 
-    /// Every value a value axis has to place, with its path: the values, band and zone edges,
-    /// candles, reference lines and point markers, by the axis they belong to — `None` for the
-    /// top-level value axis, `Some(pane)` for the own axis of a time chart's pane. Small multiples
-    /// share the top-level axis.
+    /// Every value a value axis has to place, with its path: the values, error bars, boxes, band and
+    /// zone edges, the totals of a waterfall, candles, reference lines and point markers, by the axis
+    /// they belong to — `None` for the top-level value axis, `Some(pane)` for the own axis of a time
+    /// chart's pane. Small multiples share the top-level axis.
     fn axis_values(&self) -> Vec<(Option<usize>, f64, String)> {
         let mut values = Vec::new();
         for (index, point) in self.data.iter().enumerate() {
@@ -70,6 +70,22 @@ impl ChartSpec {
                 if let Some(value) = value {
                     values.push((None, value, format!("/data/{index}/{name}")));
                 }
+            }
+        }
+        for (series_index, series) in self.series.iter().enumerate() {
+            for (name, bounds) in [("lower", &series.lower), ("upper", &series.upper)] {
+                for (index, value) in bounds.iter().enumerate() {
+                    if let Some(value) = value {
+                        let path = format!("/series/{series_index}/{name}/{index}");
+                        values.push((None, *value, path));
+                    }
+                }
+            }
+        }
+        values.extend(self.box_values());
+        if let Some(waterfall) = &self.waterfall {
+            for (index, total) in waterfall.totals().into_iter().enumerate() {
+                values.push((None, total, format!("/waterfall/steps/{index}/value")));
             }
         }
         for (index, reference) in self.references.iter().enumerate() {
@@ -132,6 +148,31 @@ impl ChartSpec {
         values
     }
 
+    /// The observations, the five numbers and the outliers of every box, for [`Self::axis_values`].
+    fn box_values(&self) -> Vec<(Option<usize>, f64, String)> {
+        let mut values = Vec::new();
+        for (box_index, boxed) in self.boxes.iter().enumerate() {
+            let path = format!("/boxes/{box_index}");
+            for (name, list) in [("values", &boxed.values), ("outliers", &boxed.outliers)] {
+                for (index, value) in list.iter().enumerate() {
+                    values.push((None, *value, format!("{path}/{name}/{index}")));
+                }
+            }
+            for (name, value) in [
+                ("min", boxed.min),
+                ("q1", boxed.q1),
+                ("median", boxed.median),
+                ("q3", boxed.q3),
+                ("max", boxed.max),
+            ] {
+                if let Some(value) = value {
+                    values.push((None, value, format!("{path}/{name}")));
+                }
+            }
+        }
+        values
+    }
+
     /// The value axes and their paths: the top-level one, and the own axis of every time chart
     /// pane.
     fn value_axes(&self) -> Vec<(Option<usize>, &ValueAxisSpec, String)> {
@@ -152,7 +193,11 @@ impl ChartSpec {
     fn stack_totals(&self) -> Vec<f64> {
         (0..self.categories.len())
             .flat_map(|index| {
-                let values = self.series.iter().filter_map(|series| series.values[index]);
+                // The axis is checked before the length of the series.
+                let values = self
+                    .series
+                    .iter()
+                    .filter_map(|series| series.values.get(index).copied().flatten());
                 let positive: f64 = values.clone().filter(|value| *value > 0.0).sum();
                 let negative: f64 = values.filter(|value| *value < 0.0).sum();
                 [positive, negative]
@@ -197,6 +242,9 @@ impl ChartSpec {
                 None => {}
             }
         }
+        if self.chart_type == ChartType::Waterfall {
+            values.push(0.0);
+        }
         let (low, high) = values
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
@@ -222,9 +270,9 @@ impl ChartSpec {
         Ok(())
     }
 
-    /// A logarithmic axis places only values above zero, and neither a stack nor an area, which
-    /// are measured from zero. A declared `step` is a positive distance. An `exact` axis has both
-    /// ends, and every value lies between them, so that nothing reaches outside the plot.
+    /// A logarithmic axis places only values above zero, and neither a stack, a waterfall nor an
+    /// area, which are measured from zero. A declared `step` is a positive distance. An `exact` axis
+    /// has both ends, and every value lies between them, so that nothing reaches outside the plot.
     pub(super) fn validate_value_axes(&self) -> Result<(), ChartError> {
         let values = self.axis_values();
         for (axis_index, axis, path) in self.value_axes() {
@@ -251,6 +299,12 @@ impl ChartSpec {
                     "a stack is measured from zero and takes no logarithmic axis",
                 );
             }
+            if log && self.chart_type == ChartType::Waterfall {
+                return refuse(
+                    "scale",
+                    "a waterfall is measured from zero and takes no logarithmic axis",
+                );
+            }
             if log && (axis.step.is_some() || axis.exact) {
                 return refuse("step", "a logarithmic axis ticks at powers of ten");
             }
@@ -268,13 +322,13 @@ impl ChartSpec {
                 }
             }
             if let (true, Some(min), Some(max)) = (axis.exact, axis.min, axis.max)
-                && self.chart_type == ChartType::Bar
+                && matches!(self.chart_type, ChartType::Bar | ChartType::Waterfall)
                 && !(min..=max).contains(&0.0)
             {
                 return Err(ChartError::new(
                     "invalid_axis_range",
                     format!("{path}/min"),
-                    "bars start at zero, so an exact axis of a bar chart includes zero",
+                    "bars start at zero, so an exact axis of a bar chart or a waterfall includes zero",
                 ));
             }
             if axis.exact && (axis.min.is_none() || axis.max.is_none()) {
@@ -283,6 +337,14 @@ impl ChartSpec {
                     format!("{path}/exact"),
                     "an exact axis needs both min and max",
                 ));
+            }
+            let panes: Vec<usize> = match axis_index {
+                Some(pane) => vec![pane],
+                None if self.chart_type == ChartType::Multiples => (0..self.panes.len()).collect(),
+                None => Vec::new(),
+            };
+            for pane in &panes {
+                exact_from_zero(axis, &self.panes[*pane], &path)?;
             }
             if log {
                 positive_bounds(axis, &path)?;
@@ -306,15 +368,8 @@ impl ChartSpec {
                 self.validate_tick_count((axis, axis_index), step, &values, &path)?;
             }
             if log {
-                let panes: Vec<usize> = match axis_index {
-                    Some(pane) => vec![pane],
-                    None if self.chart_type == ChartType::Multiples => {
-                        (0..self.panes.len()).collect()
-                    }
-                    None => Vec::new(),
-                };
                 for pane in panes {
-                    reject_log_area(&self.panes[pane], pane)?;
+                    reject_log_from_zero(&self.panes[pane], pane)?;
                 }
             }
         }
@@ -903,14 +958,46 @@ pub(super) fn positive_bounds(axis: &ValueAxisSpec, path: &str) -> Result<(), Ch
     Ok(())
 }
 
-/// An area is filled down to zero, so a pane with one takes no logarithmic axis.
-fn reject_log_area(pane: &PaneSpec, pane_index: usize) -> Result<(), ChartError> {
+/// An exact axis takes no stack, whose totals decide it, and has to show the zero its layers start
+/// at.
+fn exact_from_zero(axis: &ValueAxisSpec, pane: &PaneSpec, path: &str) -> Result<(), ChartError> {
+    let (true, Some(min), Some(max)) = (axis.exact, axis.min, axis.max) else {
+        return Ok(());
+    };
+    if pane.stack.is_some() {
+        return Err(ChartError::new(
+            "option_not_supported",
+            format!("{path}/exact"),
+            "a stack's totals decide its axis",
+        ));
+    }
+    if pane.layers.iter().any(starts_at_zero) && !(min..=max).contains(&0.0) {
+        return Err(ChartError::new(
+            "invalid_axis_range",
+            format!("{path}/min"),
+            "areas and columns start at zero, so an exact axis with either includes zero",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a layer is drawn from zero: an area is filled down to it, a column stands on it.
+fn starts_at_zero(layer: &LayerSpec) -> bool {
+    matches!(layer.mark, Mark::Area | Mark::Column)
+}
+
+/// A logarithmic axis has no zero, so a pane with an area or a column takes none.
+fn reject_log_from_zero(pane: &PaneSpec, pane_index: usize) -> Result<(), ChartError> {
     for (layer_index, layer) in pane.layers.iter().enumerate() {
-        if layer.mark == Mark::Area {
+        if starts_at_zero(layer) {
             return Err(ChartError::new(
                 "option_not_supported",
                 format!("/panes/{pane_index}/layers/{layer_index}/mark"),
-                "an area is filled down to zero and takes no logarithmic axis",
+                if layer.mark == Mark::Area {
+                    "an area is filled down to zero and takes no logarithmic axis"
+                } else {
+                    "a column stands on zero and takes no logarithmic axis"
+                },
             ));
         }
     }

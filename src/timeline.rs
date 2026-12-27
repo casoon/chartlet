@@ -9,12 +9,14 @@ use crate::{
     DataTable,
     diagram::{self, arrowhead, pixels, rounded, warn_growth},
     error::ChartWarning,
-    layout::{CONTENT_LEFT, LABEL_SIZE, count, fit_text, push_title, title_extra},
+    layout::{
+        CONTENT_LEFT, LABEL_SIZE, count, fit_text, push_title, title_extra, warn_if_labels_omitted,
+    },
     metrics::TextMetrics,
     scene::{Element, Line, Rect, Scene, Text, TextAnchor},
     spec::{ChartSpec, Span, TimelineSpec},
     text,
-    time::{self, TimeZone},
+    time::{self, Precision, TimeZone},
 };
 
 /// Height of the row of one item.
@@ -27,6 +29,13 @@ const MIN_PHASE: f64 = 3.0;
 /// Gap between two legend entries, and the room for a legend swatch.
 const LEGEND_GAP: f64 = 16.0;
 const LEGEND_SWATCH: f64 = 16.0;
+/// Target distance between two ticks of the axis: a date needs less room than a date with a time of
+/// day, to the minute or to the second.
+const DAY_TICKS: f64 = 64.0;
+const MINUTE_TICKS: f64 = 120.0;
+const SECOND_TICKS: f64 = 140.0;
+/// Space a text keeps from the edge of the canvas, and two marker labels from each other.
+const TEXT_GAP: f64 = 4.0;
 /// How far an arrow leaves its item before it turns.
 const TURN: f64 = 8.0;
 
@@ -54,46 +63,41 @@ fn zone(spec: &ChartSpec) -> TimeZone {
     TimeZone::utc().with_locale(spec.locale)
 }
 
-/// Whether any day of the timeline carries a time of day, so that its dates are written with it.
-fn has_time_of_day(timeline: &TimelineSpec) -> bool {
-    let utc = TimeZone::utc();
-    time::any_has_time_of_day(
-        timeline
-            .items
-            .iter()
-            .flat_map(|item| {
-                [
-                    item.span(timeline.zone()).begin(),
-                    item.span(timeline.zone()).finish(),
-                ]
-            })
-            .chain(
-                timeline
-                    .markers
-                    .iter()
-                    .map(|marker| marker.at.resolve_wall(timeline.zone()).expect("validated")),
-            ),
-        utc,
-    )
+/// How finely the timeline writes its dates: as days, or with a time of day once any of them
+/// carries one.
+fn date_precision(timeline: &TimelineSpec) -> Precision {
+    let times: Vec<i64> = timeline
+        .items
+        .iter()
+        .flat_map(|item| {
+            [
+                item.span(timeline.zone()).begin(),
+                item.span(timeline.zone()).finish(),
+            ]
+        })
+        .chain(
+            timeline
+                .markers
+                .iter()
+                .map(|marker| marker.at.resolve_wall(timeline.zone()).expect("validated")),
+        )
+        .collect();
+    Precision::of(times.into_iter(), TimeZone::utc()).at_least(Precision::Day)
 }
 
-fn write_day(spec: &ChartSpec, epoch: i64, with_time: bool) -> String {
-    if with_time {
-        time::format_datetime(epoch, zone(spec))
-    } else {
-        time::format_date(epoch, zone(spec))
-    }
+fn write_day(spec: &ChartSpec, epoch: i64, precision: Precision) -> String {
+    precision.format(epoch, zone(spec))
 }
 
 /// An item's days as text: `2026-01-05 – 2026-03-01` for a phase, one day for a milestone.
-fn days(spec: &ChartSpec, span: Span, with_time: bool) -> String {
+fn days(spec: &ChartSpec, span: Span, precision: Precision) -> String {
     match span {
         Span::Phase { start, end } => format!(
             "{} – {}",
-            write_day(spec, start, with_time),
-            write_day(spec, end, with_time)
+            write_day(spec, start, precision),
+            write_day(spec, end, precision)
         ),
-        Span::Milestone { at } => write_day(spec, at, with_time),
+        Span::Milestone { at } => write_day(spec, at, precision),
     }
 }
 
@@ -101,7 +105,7 @@ fn days(spec: &ChartSpec, span: Span, with_time: bool) -> String {
 struct Frame<'a> {
     spec: &'a ChartSpec,
     timeline: &'a TimelineSpec,
-    with_time: bool,
+    precision: Precision,
     margin: f64,
     /// The left edge of the plot, and the room left of it for the names of the items.
     left: f64,
@@ -145,6 +149,12 @@ impl Frame<'_> {
     fn width(&self) -> f64 {
         f64::from(self.spec.width)
     }
+
+    /// The middle of a text `half` as wide to either side, moved inward from `x` as far as it
+    /// needs to stay on the canvas.
+    fn inside(&self, x: f64, half: f64) -> f64 {
+        x.min(self.width() - TEXT_GAP - half).max(TEXT_GAP + half)
+    }
 }
 
 pub(crate) fn layout(
@@ -156,7 +166,7 @@ pub(crate) fn layout(
     let compact = spec.width < crate::layout::NARROW;
     let width = f64::from(spec.width);
     let margin = if compact { 12.0 } else { 24.0 };
-    let with_time = has_time_of_day(timeline);
+    let precision = date_precision(timeline);
     let mut elements = Vec::new();
     push_title(
         &mut elements,
@@ -196,7 +206,7 @@ pub(crate) fn layout(
             .iter()
             .map(|item| {
                 metrics.width(
-                    &days(spec, item.span(timeline.zone()), with_time),
+                    &days(spec, item.span(timeline.zone()), precision),
                     LABEL_SIZE,
                 )
             })
@@ -210,7 +220,7 @@ pub(crate) fn layout(
     let frame = Frame {
         spec,
         timeline,
-        with_time,
+        precision,
         margin,
         left: margin + gutter,
         gutter,
@@ -305,16 +315,23 @@ impl Frame<'_> {
         }
     }
 
-    fn push_axis(&self, elements: &mut Vec<Element>, _metrics: &impl TextMetrics) {
-        let ticks = (self.plot_width / 64.0).max(2.0).floor();
+    fn push_axis(&self, elements: &mut Vec<Element>, metrics: &impl TextMetrics) {
+        let spacing = match self.precision {
+            Precision::Second => SECOND_TICKS,
+            Precision::Minute => MINUTE_TICKS,
+            _ => DAY_TICKS,
+        };
+        let ticks = (self.plot_width / spacing).max(2.0).floor();
         let max_ticks = usize::try_from(whole(ticks)).expect("small");
         let label_y = self.top + self.plot_height() + 22.0;
+        // A label that would run into the one before it is left out; its gridline stays.
+        let mut last_end = f64::NEG_INFINITY;
         for tick in time::ticks(
             self.first,
             self.last,
             zone(self.spec),
             max_ticks,
-            self.with_time,
+            self.precision.finest_step(),
             None,
         ) {
             let x = self.x(tick.epoch);
@@ -325,6 +342,12 @@ impl Frame<'_> {
                 y2: self.top + self.plot_height(),
                 class: "chartlet-grid",
             }));
+            let half = metrics.width(&tick.label, LABEL_SIZE) / 2.0;
+            let x = self.inside(x, half);
+            if x - half < last_end {
+                continue;
+            }
+            last_end = x + half;
             elements.push(Element::Text(Text {
                 x,
                 y: label_y,
@@ -335,6 +358,59 @@ impl Frame<'_> {
         }
     }
 
+    /// The middle of every marker label, given the place and the label width of each marker: over its
+    /// line, or, where labels would run into each other, ending or starting at it. Of all
+    /// combinations the one with the fewest collisions is taken, and among those the one that moves
+    /// the fewest labels. A label that still collides is reported.
+    fn marker_labels(&self, markers: &[(f64, f64)], warnings: &mut Vec<ChartWarning>) -> Vec<f64> {
+        let place = |mut code: usize| -> (usize, Vec<f64>) {
+            let mut moved = 0;
+            let middles = markers
+                .iter()
+                .map(|(x, width)| {
+                    let half = width / 2.0;
+                    let side = code % 3;
+                    code /= 3;
+                    moved += usize::from(side > 0);
+                    self.inside(
+                        match side {
+                            0 => *x,
+                            1 => x + 2.0 - half,
+                            _ => x - 2.0 + half,
+                        },
+                        half,
+                    )
+                })
+                .collect();
+            (moved, middles)
+        };
+        let collides = |middles: &[f64], index: usize| {
+            (0..index).any(|other| {
+                (middles[index] - middles[other]).abs()
+                    < f64::midpoint(markers[index].1, markers[other].1) + TEXT_GAP
+            })
+        };
+        // Validation allows six markers, so there are at most 729 combinations.
+        let combinations = 3_usize.pow(u32::try_from(markers.len()).expect("few markers"));
+        let (_, middles) = (0..combinations)
+            .map(place)
+            .min_by_key(|(moved, middles)| {
+                let collisions = (0..markers.len())
+                    .filter(|index| collides(middles, *index))
+                    .count();
+                (collisions, *moved)
+            })
+            .expect("there is always the combination that moves no label");
+        for index in (0..markers.len()).filter(|index| collides(&middles, *index)) {
+            warnings.push(ChartWarning::new(
+                "label_overlap",
+                format!("/timeline/markers/{index}/label"),
+                "the label overlaps the label of another marker; shorten it or raise width",
+            ));
+        }
+        middles
+    }
+
     /// Dashed lines across all rows with their labels on top; they lie behind the items.
     fn push_markers(
         &self,
@@ -342,11 +418,28 @@ impl Frame<'_> {
         warnings: &mut Vec<ChartWarning>,
         metrics: &impl TextMetrics,
     ) {
+        let mut labels = Vec::new();
         for (index, marker) in self.timeline.markers.iter().enumerate() {
             let x = self.x(marker
                 .at
                 .resolve_wall(self.timeline.zone())
                 .expect("validated"));
+            let label = fit_text(
+                &marker.label,
+                self.plot_width / 2.0,
+                LABEL_SIZE,
+                metrics,
+                warnings,
+                &format!("/timeline/markers/{index}/label"),
+            );
+            labels.push((x, label));
+        }
+        let widths: Vec<(f64, f64)> = labels
+            .iter()
+            .map(|(x, label)| (*x, metrics.width(label, LABEL_SIZE)))
+            .collect();
+        let middles = self.marker_labels(&widths, warnings);
+        for ((x, content), middle) in labels.into_iter().zip(middles) {
             elements.push(Element::Line(Line {
                 x1: x,
                 y1: self.top - 6.0,
@@ -355,18 +448,11 @@ impl Frame<'_> {
                 class: "chartlet-timeline-marker",
             }));
             elements.push(Element::Text(Text {
-                x,
+                x: middle,
                 y: self.top - 10.0,
                 class: "chartlet-timeline-marker-label",
                 anchor: TextAnchor::Middle,
-                content: fit_text(
-                    &marker.label,
-                    self.plot_width / 2.0,
-                    LABEL_SIZE,
-                    metrics,
-                    warnings,
-                    &format!("/timeline/markers/{index}/label"),
-                ),
+                content,
             }));
         }
     }
@@ -461,7 +547,7 @@ impl Frame<'_> {
             let tooltip = Some(format!(
                 "{}: {}{}",
                 item.label,
-                days(self.spec, span, self.with_time),
+                days(self.spec, span, self.precision),
                 done.as_ref()
                     .map_or(String::new(), |done| format!(" ({done})")),
             ));
@@ -508,7 +594,7 @@ impl Frame<'_> {
                 }
             };
             if self.dates {
-                self.push_dates(elements, index, label_end, metrics);
+                self.push_dates(elements, index, label_end, warnings, metrics);
             }
             elements.push(Element::Text(Text {
                 x: self.left - 12.0,
@@ -528,16 +614,18 @@ impl Frame<'_> {
     }
 
     /// The days of item `index` beside it: on its right, past the arrows that leave it, and on
-    /// its left when they do not fit there.
+    /// its left when they do not fit there. With room on neither side they are left out, and a
+    /// warning says so: the tooltip and the table still hold them.
     fn push_dates(
         &self,
         elements: &mut Vec<Element>,
         index: usize,
         label_end: f64,
+        warnings: &mut Vec<ChartWarning>,
         metrics: &impl TextMetrics,
     ) {
         let item = &self.timeline.items[index];
-        let content = days(self.spec, item.span(self.timeline.zone()), self.with_time);
+        let content = days(self.spec, item.span(self.timeline.zone()), self.precision);
         let reach = metrics.width(&content, LABEL_SIZE);
         let followed = self.timeline.items.iter().any(|other| {
             other
@@ -546,13 +634,14 @@ impl Frame<'_> {
                 .any(|id| Some(id.as_str()) == item.id.as_deref())
         });
         let start = label_end + if followed { TURN + 8.0 } else { 8.0 };
+        let end = self.x(item.span(self.timeline.zone()).begin()) - DIAMOND - 4.0;
         let (x, anchor) = if start + reach <= self.width() - self.margin {
             (start, TextAnchor::Start)
+        } else if end - reach >= self.left - 8.0 {
+            (end, TextAnchor::End)
         } else {
-            (
-                self.x(item.span(self.timeline.zone()).begin()) - DIAMOND - 4.0,
-                TextAnchor::End,
-            )
+            warn_if_labels_omitted(true, warnings);
+            return;
         };
         elements.push(Element::Text(Text {
             x,
@@ -666,7 +755,7 @@ fn first_with(spec: &ChartSpec, group: &str) -> usize {
 /// order with its days and what it follows.
 pub(crate) fn description(spec: &ChartSpec) -> String {
     let timeline = timeline(spec);
-    let with_time = has_time_of_day(timeline);
+    let precision = date_precision(timeline);
     let phases = timeline
         .items
         .iter()
@@ -685,8 +774,8 @@ pub(crate) fn description(spec: &ChartSpec) -> String {
         spec.locale,
         (phases, timeline.items.len() - phases),
         (
-            &write_day(spec, first, with_time),
-            &write_day(spec, last, with_time),
+            &write_day(spec, first, precision),
+            &write_day(spec, last, precision),
         ),
     );
     for (index, item) in timeline.items.iter().enumerate() {
@@ -703,7 +792,7 @@ pub(crate) fn description(spec: &ChartSpec) -> String {
         description.push_str(&text::timeline_item(
             spec.locale,
             &item.label,
-            &days(spec, item.span(timeline.zone()), with_time),
+            &days(spec, item.span(timeline.zone()), precision),
             &follows,
         ));
         if let Some(progress) = timeline.progress(index) {
@@ -727,7 +816,7 @@ pub(crate) fn description(spec: &ChartSpec) -> String {
                     write_day(
                         spec,
                         marker.at.resolve_wall(timeline.zone()).expect("validated"),
-                        with_time
+                        precision
                     )
                 )
             })
@@ -741,7 +830,7 @@ pub(crate) fn description(spec: &ChartSpec) -> String {
 pub(crate) fn data_table(spec: &ChartSpec) -> DataTable {
     let timeline = timeline(spec);
     let words = spec.locale.words();
-    let with_time = has_time_of_day(timeline);
+    let precision = date_precision(timeline);
     let grouped = !timeline.groups().is_empty();
     let followed = timeline.items.iter().any(|item| !item.after.is_empty());
     let mut columns = vec![
@@ -769,12 +858,12 @@ pub(crate) fn data_table(spec: &ChartSpec) -> DataTable {
             let (kind, begin, finish) = match span {
                 Span::Phase { start, end } => (
                     words.phase,
-                    write_day(spec, start, with_time),
-                    write_day(spec, end, with_time),
+                    write_day(spec, start, precision),
+                    write_day(spec, end, precision),
                 ),
                 Span::Milestone { at } => (
                     words.milestone,
-                    write_day(spec, at, with_time),
+                    write_day(spec, at, precision),
                     String::new(),
                 ),
             };

@@ -40,13 +40,21 @@ pub(crate) fn layout(
     if architecture.delta.is_some() {
         return crate::delta::layout(spec, warnings, metrics);
     }
-    let mut scene = layout_with_trunks(
-        spec,
-        &diagram(architecture, spec.locale),
-        architecture.shared_trunks,
-        warnings,
-        metrics,
-    );
+    layout_state(spec, None, warnings, metrics)
+}
+
+/// The diagram of one state of a model. With `twin`, the same model with the components of another
+/// state, both states have the same layout.
+pub(crate) fn layout_state(
+    spec: &ChartSpec,
+    twin: Option<&ArchitectureSpec>,
+    warnings: &mut Vec<ChartWarning>,
+    metrics: &impl TextMetrics,
+) -> Scene {
+    let architecture = architecture(spec);
+    let mut drawn = diagram(architecture, spec.locale);
+    drawn.twin = twin.map(|twin| Box::new(diagram(twin, spec.locale)));
+    let mut scene = layout_with_trunks(spec, &drawn, architecture.shared_trunks, warnings, metrics);
     notes::push_band(
         &mut scene,
         spec,

@@ -9,6 +9,7 @@ export const DISTINCT_CAP = 1000;
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const INTEGER = /^[+-]?\d+$/;
 const YEAR = /^\d{4}$/;
+const MONTH = /^(\d{4})-(\d{2})$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
@@ -17,7 +18,7 @@ const YEAR_NAME = /year|jahr/i;
 /**
  * @typedef {string | number | boolean | null | undefined} Cell
  * @typedef {"number" | "integer" | "date-time" | "boolean" | "string" | "empty"} ColumnType
- * @typedef {"year" | "date" | "date-time"} TimeFormat
+ * @typedef {"year" | "month" | "date" | "date-time"} TimeFormat
  * @typedef {{ value: string | number, row: number }} Located
  * @typedef {{
  *   name: string,
@@ -84,17 +85,17 @@ function isMissing(cell) {
 }
 
 /**
- * The time of a date or date-time string in milliseconds, or `undefined` for an invalid one.
+ * The time of a month, date or date-time string in milliseconds, or `undefined` for an invalid one.
  * A date-time without an offset is ordered as UTC.
  *
  * @param {string} text
  */
 function timeOf(text) {
-  const match = DATE_TIME.exec(text) ?? DATE.exec(text);
+  const match = DATE_TIME.exec(text) ?? DATE.exec(text) ?? MONTH.exec(text);
   if (!match) {
     return undefined;
   }
-  const [, year, month, day, hour = "00", minute = "00", second = "00"] = match;
+  const [, year, month, day = "01", hour = "00", minute = "00", second = "00"] = match;
   const date = new Date(Date.UTC(+year, +month - 1, +day, +hour, +minute, +second));
   if (
     date.getUTCFullYear() !== +year ||
@@ -144,7 +145,8 @@ function summarize(name, column) {
 
   if (values.every((value) => typeof value === "string" && timeOf(value) !== undefined)) {
     const texts = /** @type {string[]} */ (values);
-    const timeFormat = texts.every((text) => DATE.test(text)) ? "date" : "date-time";
+    const all = (/** @type {RegExp} */ form) => texts.every((text) => form.test(text));
+    const timeFormat = all(MONTH) ? "month" : all(DATE) ? "date" : "date-time";
     return {
       name,
       type: "date-time",
@@ -155,7 +157,7 @@ function summarize(name, column) {
   }
 
   const numeric = (/** @type {string|number} */ value) =>
-    typeof value === "number" ? Number.isFinite(value) : NUMBER.test(value);
+    Number.isFinite(Number(value)) && (typeof value === "number" || NUMBER.test(value));
   if (values.every(numeric)) {
     const numbers = values.map(Number);
     const integer = values.every((value) =>

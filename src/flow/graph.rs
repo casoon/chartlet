@@ -164,9 +164,13 @@ impl Graph {
 
     /// Orders every layer by the mean position of each item's neighbours, sweeping down and up
     /// the layers, and keeps the order with the fewest crossings. Within a layer, items keep to
-    /// their lanes and the members of a group stay together: an order that splits a group, such
-    /// as the order of the specification, is never kept.
+    /// their lanes and the members of a group stay together: the order of the specification starts
+    /// out sorted by lane, and an order that splits a group is never kept.
     fn order(&mut self) {
+        let items = &self.items;
+        for layer in &mut self.layers {
+            crate::sort::by_key(layer, |item| items[*item].lane.unwrap_or(0));
+        }
         self.renumber();
         let mut best = self
             .groups_together()
