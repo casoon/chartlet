@@ -71,6 +71,14 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **CLI:** `chartlet mdbook` keeps a chart whole when its description has a blank line, which ended
   the HTML block in the middle of the figure.
 - **Charts:** small multiples of bars draw the `title` of a panel's `valueAxis` instead of dropping it.
+- **Line charts:** the first and the last category label stay on the canvas, and labels wrap onto a second
+  line before they are shortened.
+- **Line charts:** values that differ only in their last digit are drawn instead of producing
+  invalid coordinates.
+- **Scatter plots:** the size legend wraps on a narrow canvas, and long named ticks at the edges stay on it.
+- **Bars, range bars:** on a narrow canvas long category labels give way to the plot, and values that
+  would leave the canvas are left out with `value_labels_omitted`.
+- **Radar charts:** the values of rings that lie close together are thinned instead of overlapping.
 
 ### Security
 

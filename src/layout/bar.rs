@@ -7,7 +7,7 @@ use super::{
     axis_gutter, base_elements, base_elements_with_title, count,
     labels::{LabelBox, WithReserve, boxes_overlap, label_box},
     legend::{add_legend, legend_space},
-    plot_margin, series_bar_class,
+    plot_margin, series_bar_class, side_gutter,
     title::{horizontal_title, title_extra},
     tooltip, warn_if_labels_omitted,
 };
@@ -137,8 +137,8 @@ pub(super) fn layout_horizontal(
 ) -> Scene {
     let width = f64::from(spec.width);
     let height = f64::from(spec.height);
-    let left = label_gutter(dataset, metrics);
     let right = 68.0;
+    let left = label_gutter(dataset, width - right, metrics);
     let plot_width = width - left - right;
     let title = horizontal_title(spec, (left, plot_width), metrics);
     let head = title_extra(spec, title.1, metrics);
@@ -580,14 +580,15 @@ fn bar_class(spec: &ChartSpec, dataset: &Dataset, series_index: usize) -> &'stat
     }
 }
 
-/// The left of the plot of horizontal bars: room for the widest category label.
-pub(super) fn label_gutter(dataset: &Dataset, metrics: &impl TextMetrics) -> f64 {
+/// The left of the plot of horizontal bars: room for the widest category label, see
+/// [`side_gutter`].
+pub(super) fn label_gutter(dataset: &Dataset, available: f64, metrics: &impl TextMetrics) -> f64 {
     let measured_label = dataset
         .categories
         .iter()
         .map(|category| metrics.width(category, LABEL_SIZE))
         .fold(0.0, f64::max);
-    (measured_label + 28.0).clamp(88.0, 210.0)
+    side_gutter(measured_label + 28.0, available)
 }
 
 /// The value scale of a bar chart: it starts at zero, or at a power of ten on a logarithmic

@@ -157,7 +157,10 @@ fn plot_area(
             f64::from(plot_margin(spec.width)),
         )
     } else {
-        (label_gutter(dataset, metrics), 68.0)
+        (
+            label_gutter(dataset, f64::from(spec.width) - 68.0, metrics),
+            68.0,
+        )
     };
     let width = f64::from(spec.width) - left - right;
     let title = if vertical {

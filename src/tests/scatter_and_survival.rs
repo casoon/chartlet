@@ -531,3 +531,51 @@ fn a_small_p_value_is_written_in_the_language_of_the_chart() {
     assert!(html_ok(&spec).contains("p &lt; 0.001"));
     assert!(html_ok(&german(&spec, "survival")).contains("p &lt; 0,001"));
 }
+
+#[test]
+fn the_size_legend_wraps_on_a_narrow_canvas() {
+    for width in [320_u32, 240] {
+        let svg = render_ok(&example_at("product-portfolio", width)).content;
+        assert_eq!(
+            outside(&svg, "chartlet-legend", f64::from(width), 0.0),
+            [],
+            "{width}"
+        );
+        assert_eq!(svg.matches("class=\"chartlet-sc-ref\"").count(), 3);
+        // The plot starts below the last row.
+        let lowest = placed_texts(&svg, "chartlet-legend")
+            .iter()
+            .fold(0.0, |low: f64, (_, y, _)| low.max(*y));
+        let highest_tick = placed_texts(&svg, "chartlet-tick")
+            .iter()
+            .fold(f64::MAX, |high: f64, (_, y, _)| high.min(*y));
+        assert!(lowest + 12.0 < highest_tick, "{lowest} {highest_tick}");
+    }
+}
+
+#[test]
+fn named_ticks_stay_on_the_canvas() {
+    let mut spec: serde_json::Value =
+        serde_json::from_str(&example_at("genome-scan", 900)).unwrap();
+    for tick in spec["scatter"]["xTicks"].as_array_mut().unwrap() {
+        let label = tick["label"].as_str().unwrap().to_owned();
+        tick["label"] = format!("{label} Bundesverwaltungsangelegenheiten").into();
+    }
+    for width in [900_u32, 200] {
+        spec["width"] = width.into();
+        let output = render_ok(&spec.to_string());
+        let named: Vec<_> = placed_texts(&output.content, "chartlet-tick")
+            .into_iter()
+            .filter(|(_, _, text)| text.contains("Bundes"))
+            .collect();
+        assert_ne!(named, []);
+        for (x, _, text) in named {
+            let half = BuiltinMetrics.width(&text, 12.0) / 2.0;
+            assert!(
+                x - half >= 0.0 && x + half <= f64::from(width),
+                "{text} at {x}"
+            );
+        }
+        assert_eq!(has_warning(&output, "text_truncated"), width == 200);
+    }
+}

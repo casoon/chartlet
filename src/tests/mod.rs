@@ -165,6 +165,32 @@ fn panel(title: &str, scale: f64) -> String {
     )
 }
 
+/// Every text of `class` that reaches beyond a chart `width` wide, given how its x and its measured
+/// width place it: 0 starts at x, 0.5 is centered on it, 1 ends there.
+fn outside(svg: &str, class: &str, width: f64, anchor: f64) -> Vec<(f64, f64, String)> {
+    placed_texts(svg, class)
+        .into_iter()
+        .filter(|(x, _, content)| {
+            let reach = BuiltinMetrics.width(content, 12.0);
+            x - anchor * reach < 0.0 || x + (1.0 - anchor) * reach > width
+        })
+        .collect()
+}
+
+/// The specification of an example at another width, without its mobile variant.
+fn example_at(name: &str, width: u32) -> String {
+    let path = format!("{}/examples/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    let json = std::fs::read_to_string(path).expect("an example");
+    let mut spec: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
+    spec.as_object_mut().expect("an object").remove("mobile");
+    spec["width"] = width.into();
+    spec.to_string()
+}
+
+fn has_warning(output: &RenderOutput, code: &str) -> bool {
+    output.warnings.iter().any(|warning| warning.code == code)
+}
+
 /// Position and content of every text of `class`, in document order.
 fn placed_texts(svg: &str, class: &str) -> Vec<(f64, f64, String)> {
     svg.split("<text ")

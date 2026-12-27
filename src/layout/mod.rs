@@ -169,6 +169,29 @@ fn horizontal_tick_step(
         .unwrap_or(ticks.len().max(1))
 }
 
+/// The room a label at the edge of the chart keeps from it.
+pub(crate) const EDGE: f64 = 4.0;
+
+/// The center of a label `width` wide that would be centered at `x`: moved inward where the label
+/// would otherwise leave a chart `canvas` wide.
+pub(crate) fn keep_inside(x: f64, width: f64, canvas: f64) -> f64 {
+    let half = width / 2.0 + EDGE;
+    x.min(canvas - half).max(half)
+}
+
+/// The width a plot with category labels on its left keeps where those labels can give way.
+pub(crate) const MIN_PLOT_WIDTH: f64 = 80.0;
+/// The least and the most room for category labels left of a plot.
+pub(crate) const SIDE_GUTTER: (f64, f64) = (88.0, 210.0);
+
+/// The room for category labels left of a plot, `wanted` by the widest of them, on a chart that
+/// leaves `available` beside its right margin: on a narrow chart the labels wrap or are shortened
+/// before the plot loses its width.
+pub(crate) fn side_gutter(wanted: f64, available: f64) -> f64 {
+    let (least, most) = SIDE_GUTTER;
+    wanted.min(most).min(available - MIN_PLOT_WIDTH).max(least)
+}
+
 /// The height a plot keeps at least: below it an axis cannot show its values, and a smaller or
 /// negative height would turn the plot upside down.
 const MIN_PLOT_HEIGHT: f64 = 40.0;

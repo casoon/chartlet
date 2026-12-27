@@ -1675,3 +1675,86 @@ fn a_short_series_of_a_stack_with_a_step_is_refused_by_name() {
         "categories": ["A", "B"], "series": [{"name": "S", "values": [1]}, {"name": "R", "values": [1, 2]}]}"#;
     assert_eq!(render_err(spec).0, "series_length_mismatch");
 }
+
+#[test]
+fn the_first_and_the_last_label_of_a_line_chart_stay_on_the_canvas() {
+    let spec = r#"{"schemaVersion": 1, "type": "line", "title": "Umsatz", "width": 720, "data": [
+        {"label": "Geschäftsjahr 2024", "value": 10}, {"label": "Geschäftsjahr 2025", "value": 14},
+        {"label": "Geschäftsjahr 2026", "value": 17}]}"#;
+    let output = render_ok(spec);
+    assert!(output.warnings.is_empty(), "{:?}", output.warnings);
+    let labels = placed_texts(&output.content, "chartlet-label");
+    assert_eq!(labels.len(), 3, "each on one line: {labels:?}");
+    assert_eq!(outside(&output.content, "chartlet-label", 720.0, 0.5), []);
+
+    // On a phone the last label wraps before it is shortened, and keeps clear of its neighbour.
+    let output = render_ok(&spec.replace("720", "360"));
+    assert!(output.warnings.is_empty(), "{:?}", output.warnings);
+    let labels = placed_texts(&output.content, "chartlet-label");
+    assert_eq!(labels.len(), 4, "{labels:?}");
+    assert_eq!(outside(&output.content, "chartlet-label", 360.0, 0.5), []);
+    for pair in labels[..3].windows(2) {
+        let reach = f64::midpoint(
+            BuiltinMetrics.width(&pair[0].2, 12.0),
+            BuiltinMetrics.width(&pair[1].2, 12.0),
+        );
+        assert!(pair[1].0 - pair[0].0 > reach, "{pair:?}");
+    }
+
+    let long = spec.replace(
+        "Geschäftsjahr 2024",
+        "Rumpfgeschäftsjahr nach der Umstellung 2024",
+    );
+    let several = r#"{"schemaVersion": 1, "type": "line", "title": "T", "locale": "de", "width": 720,
+        "categories": ["Geschäftsjahr 2023", "Geschäftsjahr 2024", "Geschäftsjahr 2025", "Geschäftsjahr 2026"],
+        "zoomSteps": [{"label": "Alle", "from": 0, "to": 3}, {"label": "Zwei", "from": 2, "to": 3}],
+        "series": [{"name": "Nord", "values": [1, 2, 3, 4]}, {"name": "Süd", "values": [2, 3, 1, 2]}]}"#;
+    for (spec, labels) in [(long.as_str(), 3), (several, 6)] {
+        for width in [720_u32, 360, 240] {
+            let html = html_ok(&spec.replace("720", &width.to_string()));
+            assert!(placed_texts(&html, "chartlet-label").len() >= labels);
+            assert_eq!(
+                outside(&html, "chartlet-label", f64::from(width), 0.5),
+                [],
+                "{width}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_label_too_long_for_the_edge_is_shortened_with_a_warning() {
+    let spec = example_at("quake-frequency", 640)
+        .replace("4–4.9", "4–4.9 Bundesverwaltungsangelegenheiten")
+        .replace("8+", "8+ Bundesverwaltungsangelegenheiten");
+    let output = render_ok(&spec);
+    assert_eq!(outside(&output.content, "chartlet-label", 640.0, 0.5), []);
+    assert!(has_warning(&output, "text_truncated"));
+}
+
+#[test]
+fn a_line_whose_values_differ_in_the_last_digit_is_drawn() {
+    let spec = r#"{"schemaVersion": 1, "type": "line", "title": "T", "data": [
+        {"label": "A", "value": 1.0}, {"label": "B", "value": 1.0000000000000002}]}"#;
+    let svg = render_ok(spec).content;
+    assert!(!svg.contains("NaN") && !svg.contains("inf\""), "{svg}");
+}
+
+#[test]
+fn the_category_labels_of_narrow_horizontal_bars_leave_the_plot_its_width() {
+    let output = render_ok(&example_at("quarterly-change", 240));
+    let svg = &output.content;
+    assert_eq!(outside(svg, "chartlet-value", 240.0, 0.0), []);
+    // The label of the negative bar has no room beside the category labels.
+    assert!(
+        !placed_texts(svg, "chartlet-value")
+            .iter()
+            .any(|(_, _, text)| text == "−4%")
+    );
+    assert!(has_warning(&output, "value_labels_omitted"));
+    let ticks = placed_texts(svg, "chartlet-tick");
+    assert!(
+        ticks.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "{ticks:?}"
+    );
+}

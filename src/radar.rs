@@ -36,6 +36,8 @@ const DOTS: [&str; MAX_SERIES] = [
 /// The length of the line in the legend, and the height of a legend row.
 const KEY: f64 = 24.0;
 const ROW: f64 = 20.0;
+/// The distance the values of two rings need between them.
+const RING_TEXT: f64 = 12.0;
 
 fn radar(spec: &ChartSpec) -> &RadarSpec {
     spec.radar
@@ -159,8 +161,13 @@ pub(crate) fn layout(
             class: "chartlet-radar-spoke",
         }));
     }
-    // The values of the rings, on the first axis.
-    for ring in 1..=RINGS {
+    // The values of the rings, on the first axis: on a small chart only of every second ring or of
+    // the outer one, so that they do not run into each other.
+    let step = [1, 2]
+        .into_iter()
+        .find(|step| radius * f64::from(*step) / f64::from(RINGS) >= RING_TEXT)
+        .unwrap_or(RINGS);
+    for ring in (step..=RINGS).step_by(step as usize) {
         let fraction = f64::from(ring) / f64::from(RINGS);
         let value = radar.min(0) + (radar.max(0) - radar.min(0)) * fraction;
         elements.push(Element::Text(Text {

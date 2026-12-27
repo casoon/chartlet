@@ -8,8 +8,8 @@ use crate::{
     diagram::pixels,
     error::ChartWarning,
     layout::{
-        LABEL_SIZE, NumericScale, fit_text, format_value, plot_height, push_title, title_extra,
-        warn_if_labels_omitted,
+        EDGE, LABEL_SIZE, NumericScale, fit_text, format_value, keep_inside, plot_height,
+        push_title, title_extra, warn_if_labels_omitted,
     },
     metrics::TextMetrics,
     scene::{Circle, Element, Line, Rect, Scene, Text, TextAnchor},
@@ -94,18 +94,29 @@ fn size_name(spec: &ChartSpec) -> String {
 }
 
 /// The size legend in a row: its name and a circle of the area of three reference sizes, each with
-/// its value. Returns where it ends.
+/// its value. A circle that does not fit beside the one before it starts a new row. Returns where
+/// it ends.
 fn push_size_legend(
     elements: &mut Vec<Element>,
+    warnings: &mut Vec<ChartWarning>,
     spec: &ChartSpec,
     (left, top): (f64, f64),
     metrics: &impl TextMetrics,
 ) -> f64 {
     let (_, largest) = scatter(spec).size_range();
-    let name = size_name(spec);
+    let right = f64::from(spec.width) - 12.0;
+    let name = fit_text(
+        &size_name(spec),
+        right - left,
+        LABEL_SIZE,
+        metrics,
+        warnings,
+        "/scatter/sizeTitle",
+    );
     let reference = reference_sizes(largest);
     let tallest = bubble_radius(spec, reference[0]);
-    let middle = top + tallest + 2.0;
+    let row = 2.0 * tallest + 6.0;
+    let mut middle = top + tallest + 2.0;
     elements.push(Element::Text(Text {
         x: left,
         y: middle + 4.0,
@@ -116,6 +127,12 @@ fn push_size_legend(
     let mut x = left + metrics.width(&name, LABEL_SIZE) + 16.0;
     for size in reference {
         let radius = bubble_radius(spec, size);
+        let value = format_value(size, spec.number_style());
+        let reach = 2.0 * radius + 6.0 + metrics.width(&value, LABEL_SIZE);
+        if x > left && x + reach > right {
+            x = left;
+            middle += row;
+        }
         elements.push(Element::Circle(Circle {
             cx: x + radius,
             cy: middle,
@@ -125,17 +142,16 @@ fn push_size_legend(
             style_index: None,
             tooltip: None,
         }));
-        let value = format_value(size, spec.number_style());
         elements.push(Element::Text(Text {
             x: x + 2.0 * radius + 6.0,
             y: middle + 4.0,
             class: "chartlet-legend",
             anchor: TextAnchor::Start,
-            content: value.clone(),
+            content: value,
         }));
-        x += 2.0 * radius + 6.0 + metrics.width(&value, LABEL_SIZE) + 18.0;
+        x += reach + 18.0;
     }
-    top + 2.0 * tallest + 12.0
+    middle + tallest + 10.0
 }
 
 const SWATCHES: [&str; 4] = [
@@ -242,7 +258,7 @@ pub(crate) fn layout(
     top = push_legend(&mut elements, warnings, spec, (left, top - 10.0), metrics);
     let sized = scatter.is_sized();
     if sized {
-        top = push_size_legend(&mut elements, spec, (left, top - 4.0), metrics);
+        top = push_size_legend(&mut elements, warnings, spec, (left, top - 4.0), metrics);
     }
     // A bubble reaches beyond its point: the plot leaves room for the largest.
     let pad = if sized { max_bubble(spec) } else { 0.0 };
@@ -742,7 +758,13 @@ fn push_axes(
         }));
     }
     if !scatter(spec).x_ticks.is_empty() {
-        push_named_ticks(elements, spec, ((left, top, width, height), xs), metrics);
+        push_named_ticks(
+            elements,
+            warnings,
+            spec,
+            ((left, top, width, height), xs),
+            metrics,
+        );
     }
     for tick in xs.ticks().filter(|_| scatter(spec).x_ticks.is_empty()) {
         let x = xs.map(tick, left, left + width);
@@ -800,27 +822,42 @@ fn push_axes(
     }
 }
 
-/// The named labels of the x axis, each at its place, leaving out one that would run into the one
-/// before it.
+/// The named labels of the x axis, each at its place or as close to it as the edge of the chart
+/// allows, leaving out one that would run into the one before it.
 fn push_named_ticks(
     elements: &mut Vec<Element>,
+    warnings: &mut Vec<ChartWarning>,
     spec: &ChartSpec,
     ((left, top, width, height), xs): ((f64, f64, f64, f64), &NumericScale),
     metrics: &impl TextMetrics,
 ) {
-    let mut ticks: Vec<(f64, &str)> = scatter(spec)
+    let canvas = f64::from(spec.width);
+    let mut ticks: Vec<(f64, usize, &str)> = scatter(spec)
         .x_ticks
         .iter()
-        .map(|tick| (xs.map(tick.at, left, left + width), tick.label.as_str()))
+        .enumerate()
+        .map(|(index, tick)| {
+            let x = xs.map(tick.at, left, left + width);
+            (x, index, tick.label.as_str())
+        })
         .collect();
     crate::sort::by(&mut ticks, |a, b| a.0.total_cmp(&b.0));
     let mut end = f64::MIN;
-    for (x, label) in ticks {
-        let reach = metrics.width(label, LABEL_SIZE);
-        if x - reach / 2.0 < end + 4.0 {
+    for (x, index, label) in ticks {
+        let label = fit_text(
+            label,
+            canvas - 2.0 * EDGE,
+            LABEL_SIZE,
+            metrics,
+            warnings,
+            &format!("/scatter/xTicks/{index}/label"),
+        );
+        let reach = metrics.width(&label, LABEL_SIZE);
+        let middle = keep_inside(x, reach, canvas);
+        if middle - reach / 2.0 < end + 4.0 {
             continue;
         }
-        end = x + reach / 2.0;
+        end = middle + reach / 2.0;
         elements.push(Element::Line(Line {
             x1: x,
             y1: top + height,
@@ -829,11 +866,11 @@ fn push_named_ticks(
             class: "chartlet-zero",
         }));
         elements.push(Element::Text(Text {
-            x,
+            x: middle,
             y: top + height + 22.0,
             class: "chartlet-tick",
             anchor: TextAnchor::Middle,
-            content: label.to_owned(),
+            content: label,
         }));
     }
 }

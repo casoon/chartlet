@@ -135,3 +135,12 @@ fn a_radar_chart_needs_three_axes() {
     let two = r#"{"schemaVersion": 1, "type": "radar", "title": "T", "radar": {"axes": [{"label": "A"}, {"label": "B"}], "series": [{"name": "S", "values": [1, 2]}]}}"#;
     assert_eq!(render_err(two), ("empty_data", "/radar/axes".to_owned()));
 }
+
+#[test]
+fn the_values_of_rings_close_together_are_thinned() {
+    let svg = render_ok(&example_at("framework-profile", 240)).content;
+    let ticks = placed_texts(&svg, "chartlet-radar-tick");
+    let values: Vec<&str> = ticks.iter().map(|(_, _, text)| text.as_str()).collect();
+    assert_eq!(values, ["50", "100"]);
+    assert!(ticks[0].1 - ticks[1].1 >= 12.0, "{ticks:?}");
+}
