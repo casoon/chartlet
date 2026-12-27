@@ -101,6 +101,9 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
   and frame; some were cut off at its edge.
 - **Class diagrams and trees:** cardinalities, and the links of landscape trees, no longer run under
   a box or into the label of their relation.
+- **Architecture:** the panel before a change shows a replaced component with its old name, technology
+  and kind instead of those of its replacement; its signs stand clear of the type tags and have
+  German tooltips.
 
 ### Security
 

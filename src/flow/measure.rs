@@ -191,6 +191,13 @@ impl<'a> Model<'a> {
         let tags = node_tags(diagram, &spacing);
         let (labels, sublabels, mut sizes) =
             node_boxes(diagram, &spacing, &tags, metrics, warnings);
+        if let Some(twin) = &diagram.twin {
+            let tags = node_tags(twin, &spacing);
+            let (_, _, twins) = node_boxes(twin, &spacing, &tags, metrics, &mut Vec::new());
+            for (size, twin) in sizes.iter_mut().zip(twins) {
+                *size = (size.0.max(twin.0), size.1.max(twin.1));
+            }
+        }
         // A step's middle lies on the grid when its size is a multiple of twice the grid.
         for (node, size) in diagram.nodes.iter().zip(&mut sizes) {
             if node.shape != Shape::Interface {

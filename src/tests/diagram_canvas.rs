@@ -253,6 +253,32 @@ fn cardinalities_stand_clear_of_the_label_of_their_relation() {
 }
 
 #[test]
+fn the_signs_of_a_delta_stand_clear_of_the_type_tags() {
+    let spec = include_str!("../../examples/orders-delta.json").replacen(
+        r#""type""#,
+        r#""look": "editorial", "type""#,
+        1,
+    );
+    let (scene, _) = scene(&spec);
+    // The sign on the corner may touch the edge of a plate, but not the letters inside.
+    let tags: Vec<Area> = shapes(&scene)
+        .into_iter()
+        .filter(|(class, _)| *class == "chartlet-diagram-tag")
+        .map(|(_, area)| (area.0 + 3.0, area.1, area.2 - 3.0, area.3))
+        .collect();
+    assert!(tags.len() > 1);
+    for element in &scene.elements {
+        if let Element::Circle(sign) = element
+            && sign.class == "chartlet-diagram-badge"
+        {
+            let (x, y, radius) = (sign.cx, sign.cy, sign.radius);
+            let area = (x - radius, y - radius, x + radius, y + radius);
+            assert!(tags.iter().all(|tag| !overlap(area, *tag)), "{area:?}");
+        }
+    }
+}
+
+#[test]
 fn a_link_of_a_landscape_tree_stands_clear_of_its_node() {
     let (scene, _) = scene(
         r#"{"schemaVersion": 1, "type": "tree", "title": "Demo", "tree": {
@@ -265,4 +291,52 @@ fn a_link_of_a_landscape_tree_stands_clear_of_its_node() {
     );
     assert_no_text_under_a_box(&scene, "chartlet-diagram-chip-text");
     assert_on_canvas(&scene);
+}
+
+#[test]
+fn the_before_panel_of_a_delta_shows_the_component_as_it_was() {
+    const NEW: &str = r#""label": "Payments", "sublabel": "PostgreSQL""#;
+    let spec = r#"{"schemaVersion": 1, "type": "architecture", "title": "Demo", "width": 1000, "locale": "de", "architecture": {
+        "components": [
+            {"id": "web", "label": "Web shop"}, {"id": "old", "label": "Billing"},
+            {"id": "new", "label": "Payments", "sublabel": "PostgreSQL", "kind": "database", "replaces": "old"}
+        ],
+        "connections": [{"from": "web", "to": "old", "label": "charges"}, {"from": "web", "to": "new", "label": "charges"}],
+        "views": [
+            {"key": "a", "title": "Today", "components": ["web", "old"]},
+            {"key": "b", "title": "Target", "components": ["web", "new"]}
+        ],
+        "delta": {"before": "a", "after": "b"}}}"#;
+    let long = spec
+        .replace(NEW, r#""label": "Payment processing platform cluster""#)
+        .replace(
+            r#""label": "Billing""#,
+            r#""label": "Billing", "sublabel": "COBOL""#,
+        );
+    for (spec, old) in [
+        (spec, vec!["Web shop", "Billing"]),
+        (&long, vec!["Web shop", "Billing", "COBOL"]),
+    ] {
+        let (scene, _) = scene(spec);
+        // The panels stand side by side.
+        let middle = f64::from(scene.width) / 2.0;
+        let before: Vec<String> = texts(&scene)
+            .into_iter()
+            .filter(|(class, _, area)| class.starts_with("chartlet-flow") && area.0 < middle)
+            .map(|(_, text, _)| text)
+            .collect();
+        assert_eq!(before, old);
+        // A service before, a database after.
+        let mut stores = shapes(&scene)
+            .into_iter()
+            .filter(|(class, _)| class.contains("role-teal") || class.contains("rim"))
+            .peekable();
+        assert!(stores.peek().is_some());
+        assert!(stores.all(|(_, area)| area.0 > middle));
+        // The signs speak the language of the diagram.
+        assert!(scene.elements.iter().any(|element| matches!(
+            element,
+            Element::Circle(circle) if circle.tooltip.as_deref() == Some("geändert")
+        )));
+    }
 }

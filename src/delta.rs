@@ -8,14 +8,15 @@
 
 use crate::{
     DataTable,
+    architecture::layout_state,
     diagram::{self, pixels},
     error::ChartWarning,
     layers::wrap_lines,
     layout::{NARROW, count, push_title, title_extra},
     metrics::TextMetrics,
     roles,
-    scene::{Circle, Element, Hook, Line, Scene, Text, TextAnchor},
-    spec::{ArchitectureSpec, ChartSpec, ConnectionSpec, DiagramRole},
+    scene::{Circle, Element, Hook, Hotspot, Line, Scene, Text, TextAnchor},
+    spec::{ArchitectureSpec, ChartSpec, ComponentSpec, ConnectionSpec, DiagramRole, Locale},
     text::{self, DeltaKind as Kind},
 };
 
@@ -63,14 +64,13 @@ struct Delta {
     after: ChartSpec,
     /// The components and connections of both states together.
     union: ArchitectureSpec,
+    /// The components of the union as the state before has them.
+    components_before: Vec<ComponentSpec>,
     /// Where each component and connection of the union is present: before, after.
     component_in: Vec<(bool, bool)>,
     connection_in: Vec<(bool, bool)>,
     /// The signs each component of the union wears.
     signs: Vec<Vec<Kind>>,
-    /// Per component of the union, what the state before writes where the union has the text of
-    /// the state after.
-    swaps: Vec<(String, Vec<(String, String)>)>,
     changes: Vec<Change>,
 }
 
@@ -167,8 +167,6 @@ impl Delta {
         };
         // The slots of replacing components: the id in the state after, the id of the slot.
         let mut pairs: Vec<(String, String)> = Vec::new();
-        // What the state before writes where the union writes the text of the state after.
-        let mut swaps: Vec<(String, Vec<(String, String)>)> = Vec::new();
         // The slots of components that moved, with the id in the state after.
         let mut moved: Vec<(String, String)> = Vec::new();
         for component in &new.components {
@@ -196,7 +194,6 @@ impl Delta {
                 };
             }
             let mut details: Vec<String> = Vec::new();
-            let mut swap: Vec<(String, String)> = Vec::new();
             if was.label != component.label {
                 details.push(text::delta_field(
                     locale,
@@ -204,7 +201,6 @@ impl Delta {
                     &was.label,
                     &component.label,
                 ));
-                swap.push((component.label.clone(), was.label.clone()));
             }
             if was.sublabel != component.sublabel {
                 details.push(text::delta_field(
@@ -213,9 +209,6 @@ impl Delta {
                     was.sublabel.as_deref().unwrap_or("–"),
                     component.sublabel.as_deref().unwrap_or("–"),
                 ));
-                if let (Some(old_text), Some(new_text)) = (&was.sublabel, &component.sublabel) {
-                    swap.push((new_text.clone(), old_text.clone()));
-                }
             }
             if was.kind != component.kind {
                 details.push(text::delta_field(
@@ -224,9 +217,6 @@ impl Delta {
                     text::component_kind(locale, was.kind),
                     text::component_kind(locale, component.kind),
                 ));
-            }
-            if !swap.is_empty() {
-                swaps.push((slot.clone(), swap));
             }
             if !details.is_empty() {
                 signs[position].push(Kind::Changed);
@@ -386,14 +376,26 @@ impl Delta {
         }
         // The ledger reads by kind, in the order of the signs.
         changes.sort_by_key(|change| ORDER.iter().position(|kind| *kind == change.kind));
+        // Both states are laid out from the same components, each with its own texts and kinds.
+        let components_before = union
+            .components
+            .iter()
+            .map(|component| match old.component(&component.id) {
+                Some(position) => ComponentSpec {
+                    provides: component.provides.clone(),
+                    ..old.components[position].clone()
+                },
+                None => component.clone(),
+            })
+            .collect();
         Self {
             before,
             after,
             union,
+            components_before,
             component_in,
             connection_in,
             signs,
-            swaps,
             changes,
         }
     }
@@ -496,7 +498,7 @@ fn connection_number(id: &str) -> Option<usize> {
         .and_then(|number| number.parse().ok())
 }
 
-/// The elements of the layout of the union that belong to one state: components and connections
+/// The elements of the layout of the union, drawn as one state has it, that belong to that state: components and connections
 /// the state lacks are left out, with the labels of those connections and the frames of boundaries
 /// that then hold nothing.
 #[allow(clippy::too_many_lines)]
@@ -536,9 +538,6 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
     };
     let mut output = Vec::new();
     let mut skipping = 0_usize;
-    // The texts the state before writes in place of the union's, for the component being drawn.
-    let mut swap: Vec<(String, String)> = Vec::new();
-    let mut depth = 0_usize;
     let mut frame_skip = false;
     let mut chip_skip = false;
     for element in &union.elements {
@@ -576,16 +575,6 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
                             classes.push_str(roles::class(DiagramRole::Deprecated));
                         }
                         output.push(Element::NodeGroup(classes, id.clone()));
-                        swap = if after {
-                            Vec::new()
-                        } else {
-                            delta
-                                .swaps
-                                .iter()
-                                .find(|(slot, _)| slot == id)
-                                .map_or_else(Vec::new, |(_, swap)| swap.clone())
-                        };
-                        depth = 1;
                     }
                     _ => skipping = 1,
                 }
@@ -610,15 +599,6 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
                     output.push(element.clone());
                 }
             }
-            Element::Text(text) if depth > 0 && !swap.is_empty() => {
-                let mut text = text.clone();
-                if let Some((_, old_text)) =
-                    swap.iter().find(|(new_text, _)| *new_text == text.content)
-                {
-                    text.content.clone_from(old_text);
-                }
-                output.push(Element::Text(text));
-            }
             Element::Rect(rect) if rect.class == "chartlet-diagram-chip" => {
                 let middle = (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
                 chip_skip =
@@ -634,14 +614,6 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
                     output.push(element.clone());
                 }
             }
-            Element::GroupEnd if depth > 0 => {
-                depth -= 1;
-                output.push(element.clone());
-            }
-            Element::Group(_) if depth > 0 => {
-                depth += 1;
-                output.push(element.clone());
-            }
             _ => output.push(element.clone()),
         }
         if !chip_text {
@@ -651,8 +623,27 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
     output
 }
 
+/// How far the signs after the first move right to clear the type tag on the top edge of a
+/// component; nothing without a tag.
+fn tag_beside(state: &Scene, hotspot: &Hotspot) -> f64 {
+    state
+        .elements
+        .iter()
+        .find_map(|element| match element {
+            Element::Rect(rect)
+                if rect.class == "chartlet-diagram-tag"
+                    && (hotspot.x..hotspot.x + hotspot.width).contains(&rect.x)
+                    && (rect.y..rect.y + rect.height).contains(&hotspot.y) =>
+            {
+                Some(rect.x + rect.width - hotspot.x + diagram::BADGE - SIGN_STEP)
+            }
+            _ => None,
+        })
+        .unwrap_or(0.0)
+}
+
 /// A badge with a sign that is not a role's, centred on a point.
-fn sign_badge(kind: Kind, (cx, cy): (f64, f64), elements: &mut Vec<Element>) {
+fn sign_badge((kind, locale): (Kind, Locale), (cx, cy): (f64, f64), elements: &mut Vec<Element>) {
     elements.push(Element::Circle(Circle {
         cx,
         cy,
@@ -660,7 +651,7 @@ fn sign_badge(kind: Kind, (cx, cy): (f64, f64), elements: &mut Vec<Element>) {
         class: "chartlet-diagram-badge",
         series_index: None,
         style_index: None,
-        tooltip: Some(text::delta_kind(crate::spec::Locale::En, kind).to_owned()),
+        tooltip: Some(text::delta_kind(locale, kind).to_owned()),
     }));
     elements.push(Element::Text(Text {
         x: cx,
@@ -710,7 +701,26 @@ pub(crate) fn layout(
     union_spec.locale = locale;
     union_spec.theme = spec.theme;
     union_spec.tokens.clone_from(&spec.tokens);
-    let union = crate::architecture::layout(&union_spec, warnings, metrics);
+    // The two states are laid out alike, each with its own components.
+    let mut before_spec = union_spec.clone();
+    let before_model = before_spec.architecture.insert(ArchitectureSpec {
+        components: delta.components_before.clone(),
+        ..delta.union.clone()
+    });
+    let union = layout_state(&union_spec, Some(before_model), warnings, metrics);
+    let mut before_warnings = Vec::new();
+    let before = layout_state(
+        &before_spec,
+        Some(&delta.union),
+        &mut before_warnings,
+        metrics,
+    );
+    for warning in before_warnings {
+        let known = |other: &ChartWarning| other.code == warning.code && other.path == warning.path;
+        if !warnings.iter().any(known) {
+            warnings.push(warning);
+        }
+    }
     let (union_width, union_height) = (f64::from(union.width), f64::from(union.height));
     let page_width = if side {
         width.max(2.0 * margin + GAP + 2.0 * union_width)
@@ -755,7 +765,8 @@ pub(crate) fn layout(
                 "/architecture/delta",
             ),
         }));
-        for element in panel(&delta, &union, after) {
+        let state = if after { &union } else { &before };
+        for element in panel(&delta, state, after) {
             elements.push(shifted(&element, x, y));
         }
         // The signs: on the corner of every component the state shows.
@@ -766,9 +777,12 @@ pub(crate) fn layout(
             if !delta.shows(hotspot.node, after) {
                 continue;
             }
+            let tag = tag_beside(state, hotspot);
             for (place, kind) in delta.signs[hotspot.node].iter().enumerate() {
+                // The first sign stands on the corner, the others beyond the type tag.
+                let past_tag = if place == 0 { 0.0 } else { tag };
                 let center = (
-                    x + hotspot.x + 2.0 + SIGN_STEP * count(place),
+                    x + hotspot.x + 2.0 + SIGN_STEP * count(place) + past_tag,
                     y + hotspot.y + 2.0,
                 );
                 match kind {
@@ -782,7 +796,7 @@ pub(crate) fn layout(
                         roles::push_badge(role, center, &mut elements);
                         elements.push(Element::GroupEnd);
                     }
-                    _ => sign_badge(*kind, center, &mut elements),
+                    _ => sign_badge((*kind, locale), center, &mut elements),
                 }
             }
         }
