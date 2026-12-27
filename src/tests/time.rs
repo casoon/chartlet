@@ -849,6 +849,10 @@ fn pane(axis: &str, layers: &str, extra: &str) -> String {
     )
 }
 
+const DAILY: &str = r#"{"mark": "line", "name": "Load", "points": [
+    {"time": "2026-03-01", "value": 1}, {"time": "2026-03-02", "value": 2}, {"time": "2026-03-03", "value": 3},
+    {"time": "2026-03-04", "value": 4}, {"time": "2026-03-05", "value": 5}, {"time": "2026-03-06", "value": 6}]}"#;
+
 #[test]
 fn seconds_place_and_name_an_observation() {
     let layer = r#"{"mark": "line", "points": [
@@ -858,4 +862,113 @@ fn seconds_place_and_name_an_observation() {
     assert!(html.contains("<th scope=\"row\">2026-03-01 12:00:10</th><td>1</td>"));
     assert!(html.contains("<th scope=\"row\">2026-03-01 12:00:40</th><td>2</td>"));
     assert!(html.contains("class=\"chartlet-tick\">2026-03-01 12:00:30</text>"));
+}
+
+#[test]
+fn a_window_without_candles_and_a_zone_beyond_it_are_drawn_and_named() {
+    let candles = r#"{"mark": "ohlc", "name": "Price", "data": [
+        {"time": "2026-03-01", "open": 1, "high": 3, "low": 0, "close": 2},
+        {"time": "2026-03-02", "open": 2, "high": 3, "low": 1, "close": 1}]}"#;
+    let zone = r#"{"mark": "band", "label": "Outage", "from": "2026-03-02", "to": "2026-03-05"}"#;
+    let steps = r#", "zoomSteps": [
+        {"label": "Start", "from": "2026-03-01", "to": "2026-03-03"},
+        {"label": "End", "from": "2026-03-04", "to": "2026-03-06"}]"#;
+    let html = html_ok(&pane("", &[candles, DAILY, zone].join(","), steps));
+    assert_eq!(html.matches("<svg").count(), 2);
+    // Each window draws a part of the zone and names all of it: in its tooltip and its description.
+    assert_eq!(
+        html.matches("<title>Outage: 2026-03-02 to 2026-03-05</title>")
+            .count(),
+        2
+    );
+    assert_eq!(html.matches("Outage, 2026-03-02 to 2026-03-05").count(), 2);
+}
+
+#[test]
+fn layers_from_zero_need_an_axis_with_zero() {
+    for mark in ["area", "column"] {
+        let layer = DAILY.replace("\"line\"", &format!("\"{mark}\""));
+        assert_eq!(
+            render_err(&pane(r#""scale": "log""#, &layer, "")),
+            ("option_not_supported", "/panes/0/layers/0/mark".to_owned())
+        );
+        assert_eq!(
+            render_err(&pane(r#""min": 1, "max": 10, "exact": true"#, &layer, "")),
+            ("invalid_axis_range", "/panes/0/valueAxis/min".to_owned())
+        );
+        render_ok(&pane(r#""min": 0, "max": 10, "exact": true"#, &layer, ""));
+    }
+    let area = DAILY.replace("\"line\"", "\"area\"");
+    let layers = [area.clone(), area.replace("Load", "Other")].join(",");
+    let stacked = pane(r#""min": 0, "max": 20, "exact": true"#, &layers, "")
+        .replace("\"layers\"", "\"stack\": \"normal\", \"layers\"");
+    assert_eq!(
+        render_err(&stacked),
+        (
+            "option_not_supported",
+            "/panes/0/valueAxis/exact".to_owned()
+        )
+    );
+}
+
+/// The value of attribute `name` of every element of `class`.
+fn sizes(svg: &str, class: &str, name: &str) -> Vec<f64> {
+    svg.split('<')
+        .filter(|tag| tag.contains(&format!("class=\"{class}\"")))
+        .map(|tag| {
+            tag.split(&format!(" {name}=\""))
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .and_then(|number| number.parse().ok())
+                .expect("a number")
+        })
+        .collect()
+}
+
+#[test]
+fn a_reversed_value_axis_keeps_the_size_of_candles_and_zones() {
+    let layers = r#"
+        {"mark": "ohlc", "data": [
+            {"time": "2026-03-01", "open": 10, "high": 14, "low": 9, "close": 13},
+            {"time": "2026-03-02", "open": 11, "high": 15, "low": 8, "close": 14}]},
+        {"mark": "band", "label": "Range", "bottom": 10, "top": 12},
+        {"mark": "band", "label": "Above", "bottom": 12}"#;
+    let upright = render_ok(&pane("", layers, "")).content;
+    let reversed = render_ok(&pane(r#""reverse": true"#, layers, "")).content;
+    for class in ["chartlet-candle chartlet-candle-rise", "chartlet-zone"] {
+        let heights = sizes(&reversed, class, "height");
+        assert!(heights.iter().all(|height| *height > 5.0), "{heights:?}");
+        for (one, other) in heights.iter().zip(sizes(&upright, class, "height")) {
+            assert!((one - other).abs() < 0.01, "{class}: {one} and {other}");
+        }
+    }
+}
+
+#[test]
+fn the_band_of_a_step_line_steps_with_it() {
+    let layer = r#"{"mark": "line", "curve": "step", "stepEnd": "2023", "points": [
+        {"time": "2020", "value": 10, "lower": 9, "upper": 11},
+        {"time": "2021", "value": 20, "lower": 19, "upper": 21}]}"#;
+    let svg = render_ok(&pane("", layer, "")).content;
+    let points = |class: &str| -> Vec<(f64, f64)> {
+        svg.split("<polyline points=\"")
+            .skip(1)
+            .find(|chunk| chunk.contains(&format!("class=\"{class} ")))
+            .and_then(|chunk| chunk.split('"').next())
+            .expect("the layer is drawn")
+            .split(' ')
+            .map(|pair| {
+                let (x, y) = pair.split_once(',').expect("a pair");
+                (x.parse().expect("x"), y.parse().expect("y"))
+            })
+            .collect()
+    };
+    let (line, band) = (points("chartlet-line"), points("chartlet-band"));
+    // Two steps with a corner between them and the end of the last one, along either edge.
+    assert_eq!((line.len(), band.len()), (4, 8));
+    for (index, (x, y)) in line.iter().enumerate() {
+        let (upper, lower) = (band[index], band[7 - index]);
+        assert!((upper.0 - x).abs() < 0.01 && (lower.0 - x).abs() < 0.01);
+        assert!(upper.1 < *y && *y < lower.1);
+    }
 }

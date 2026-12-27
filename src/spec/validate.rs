@@ -1,8 +1,8 @@
 use super::untagged::NO_VARIANT;
 use super::{
-    AxisScale, BoxDisplay, ChartSpec, ChartType, LegendPlacement, MAX_AXIS_TICKS, MAX_DECIMALS,
-    Mark, Orientation, PaneSpec, RangeDisplay, RangeSort, Stack, Theme, Tooltips, ValueAxisSpec,
-    ValueFormat, type_name,
+    AxisScale, BoxDisplay, ChartSpec, ChartType, LayerSpec, LegendPlacement, MAX_AXIS_TICKS,
+    MAX_DECIMALS, Mark, Orientation, PaneSpec, RangeDisplay, RangeSort, Stack, Theme, Tooltips,
+    ValueAxisSpec, ValueFormat, type_name,
 };
 use crate::error::ChartError;
 
@@ -338,6 +338,14 @@ impl ChartSpec {
                     "an exact axis needs both min and max",
                 ));
             }
+            let panes: Vec<usize> = match axis_index {
+                Some(pane) => vec![pane],
+                None if self.chart_type == ChartType::Multiples => (0..self.panes.len()).collect(),
+                None => Vec::new(),
+            };
+            for pane in &panes {
+                exact_from_zero(axis, &self.panes[*pane], &path)?;
+            }
             if log {
                 positive_bounds(axis, &path)?;
             }
@@ -360,15 +368,8 @@ impl ChartSpec {
                 self.validate_tick_count((axis, axis_index), step, &values, &path)?;
             }
             if log {
-                let panes: Vec<usize> = match axis_index {
-                    Some(pane) => vec![pane],
-                    None if self.chart_type == ChartType::Multiples => {
-                        (0..self.panes.len()).collect()
-                    }
-                    None => Vec::new(),
-                };
                 for pane in panes {
-                    reject_log_area(&self.panes[pane], pane)?;
+                    reject_log_from_zero(&self.panes[pane], pane)?;
                 }
             }
         }
@@ -957,14 +958,46 @@ pub(super) fn positive_bounds(axis: &ValueAxisSpec, path: &str) -> Result<(), Ch
     Ok(())
 }
 
-/// An area is filled down to zero, so a pane with one takes no logarithmic axis.
-fn reject_log_area(pane: &PaneSpec, pane_index: usize) -> Result<(), ChartError> {
+/// An exact axis takes no stack, whose totals decide it, and has to show the zero its layers start
+/// at.
+fn exact_from_zero(axis: &ValueAxisSpec, pane: &PaneSpec, path: &str) -> Result<(), ChartError> {
+    let (true, Some(min), Some(max)) = (axis.exact, axis.min, axis.max) else {
+        return Ok(());
+    };
+    if pane.stack.is_some() {
+        return Err(ChartError::new(
+            "option_not_supported",
+            format!("{path}/exact"),
+            "a stack's totals decide its axis",
+        ));
+    }
+    if pane.layers.iter().any(starts_at_zero) && !(min..=max).contains(&0.0) {
+        return Err(ChartError::new(
+            "invalid_axis_range",
+            format!("{path}/min"),
+            "areas and columns start at zero, so an exact axis with either includes zero",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a layer is drawn from zero: an area is filled down to it, a column stands on it.
+fn starts_at_zero(layer: &LayerSpec) -> bool {
+    matches!(layer.mark, Mark::Area | Mark::Column)
+}
+
+/// A logarithmic axis has no zero, so a pane with an area or a column takes none.
+fn reject_log_from_zero(pane: &PaneSpec, pane_index: usize) -> Result<(), ChartError> {
     for (layer_index, layer) in pane.layers.iter().enumerate() {
-        if layer.mark == Mark::Area {
+        if starts_at_zero(layer) {
             return Err(ChartError::new(
                 "option_not_supported",
                 format!("/panes/{pane_index}/layers/{layer_index}/mark"),
-                "an area is filled down to zero and takes no logarithmic axis",
+                if layer.mark == Mark::Area {
+                    "an area is filled down to zero and takes no logarithmic axis"
+                } else {
+                    "a column stands on zero and takes no logarithmic axis"
+                },
             ));
         }
     }

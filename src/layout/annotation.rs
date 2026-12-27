@@ -97,7 +97,9 @@ pub(super) fn push_zone(
         .expect("validated zones carry a label");
     let plot = frame.plot;
     let resolve = |time: &Option<crate::time::TimeValue>| {
-        time.as_ref().and_then(|time| time.resolve(frame.zone).ok())
+        time.as_ref()
+            .and_then(|time| time.resolve(frame.zone).ok())
+            .map(|epoch| spec.inside_window(epoch))
     };
     let (start, end) = frame.edges();
     // Among candles a time is as wide as a candle: the zone covers the candles at its edges in
@@ -109,10 +111,13 @@ pub(super) fn push_zone(
     let to = resolve(&layer.to).map_or(end, |epoch| inside(frame.x_until(epoch) + reach));
     // On an axis that runs from right to left, the zone starts at its right edge.
     let (left, right) = (from.min(to), from.max(to));
-    let top = layer.top.map_or(plot.top, |value| frame.y(value));
-    let bottom = layer
-        .bottom
-        .map_or(plot.top + plot.height, |value| frame.y(value));
+    // On a reversed value axis the larger values, and with them the zone's `top`, lie below.
+    let (lowest, highest) = frame.scale.ends();
+    let (high, low) = (
+        frame.y(layer.top.unwrap_or(highest)),
+        frame.y(layer.bottom.unwrap_or(lowest)),
+    );
+    let (top, bottom) = (high.min(low), high.max(low));
     elements.push(Element::Rect(Rect {
         x: left,
         y: top,

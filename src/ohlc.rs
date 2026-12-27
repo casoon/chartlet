@@ -259,7 +259,7 @@ pub(crate) fn body_width(xs: &[f64]) -> f64 {
 /// in a pane without candles.
 pub(crate) fn half_body(spec: &ChartSpec, pane: usize, frame: &TimeFrame) -> f64 {
     spec.indexed_layers()
-        .filter(|entry| entry.pane == pane && entry.layer.mark == Mark::Ohlc)
+        .filter(|entry| entry.pane == pane && !entry.layer.data.is_empty())
         .map(|entry| {
             let xs: Vec<f64> = entry
                 .layer
@@ -279,7 +279,8 @@ pub(crate) fn half_body(spec: &ChartSpec, pane: usize, frame: &TimeFrame) -> f64
 pub(crate) fn half_slot(spec: &ChartSpec, pane: usize, frame: &TimeFrame) -> Option<f64> {
     let candles = spec
         .indexed_layers()
-        .filter(|entry| entry.layer.mark == Mark::Ohlc)
+        // A zoom window can leave a candlestick layer without candles.
+        .filter(|entry| !entry.layer.data.is_empty())
         .min_by_key(|entry| (entry.pane != pane, entry.global))?;
     let xs: Vec<f64> = candles
         .layer
@@ -317,14 +318,16 @@ pub(crate) fn push_candles(
     let style = entry.layer.candle_style.unwrap_or_default();
     for ((epoch, [open, high, low, close]), x) in candles.iter().zip(xs) {
         let rising = close >= open;
-        let top = frame.y(open.max(*close));
-        let bottom = frame.y(open.min(*close));
+        // On a reversed value axis the larger value lies below the smaller one.
+        let upright = |a: f64, b: f64| (a.min(b), a.max(b));
+        let (top, bottom) = upright(frame.y(*open), frame.y(*close));
+        let (wick_top, wick_bottom) = upright(frame.y(*high), frame.y(*low));
         let wick = wick_class(style, rising, narrow);
         // A soft body is translucent: its wick stops at the body instead of running through it.
         let segments = if style == CandleStyle::Soft && density == Density::Bodies {
-            vec![(frame.y(*high), top), (bottom, frame.y(*low))]
+            vec![(wick_top, top), (bottom, wick_bottom)]
         } else {
-            vec![(frame.y(*high), frame.y(*low))]
+            vec![(wick_top, wick_bottom)]
         };
         for (y1, y2) in segments {
             elements.push(Element::Line(Line {

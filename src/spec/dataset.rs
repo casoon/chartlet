@@ -708,6 +708,7 @@ impl ChartSpec {
         };
         let candles = self.layers().any(|layer| layer.mark == Mark::Ohlc);
         let mut spec = self.clone();
+        spec.window = Some((from, to));
         // A window shows its own span: the declared ends and tick step of the whole axis do not
         // apply to it.
         spec.time_axis.min = None;
@@ -716,9 +717,9 @@ impl ChartSpec {
         for pane in &mut spec.panes {
             pane.layers
                 .retain(|layer| layer.time.as_ref().is_none_or(inside));
-            // A zone that misses the window is left out; one that reaches beyond it is cut at
-            // the window's edges, so it cannot widen the time axis. Among candles a zone that
-            // only touches the window still covers the candle at its edge.
+            // A zone that misses the window is left out; one that reaches beyond it keeps its
+            // times and is drawn up to the window's edges, see [`Self::inside_window`].
+            // Among candles a zone that only touches the window still covers the candle at its edge.
             pane.layers.retain(|layer| {
                 let resolve = |time: &Option<TimeValue>| {
                     time.as_ref().and_then(|time| time.resolve(zone).ok())
@@ -748,18 +749,6 @@ impl ChartSpec {
                 }
                 layer.points.retain(|point| inside(&point.time));
                 layer.data.retain(|candle| inside(&candle.time));
-                if layer.mark == Mark::Band {
-                    #[allow(clippy::cast_precision_loss)]
-                    let clamp = |time: &mut Option<TimeValue>| {
-                        if let Some(epoch) = time.as_ref().and_then(|time| time.resolve(zone).ok())
-                            && !(from..=to).contains(&epoch)
-                        {
-                            *time = Some(TimeValue::Number(epoch.clamp(from, to) as f64));
-                        }
-                    };
-                    clamp(&mut layer.from);
-                    clamp(&mut layer.to);
-                }
             }
         }
         // With gaps collapsed, an annotation needs an observation of the window to stand on: a
@@ -783,6 +772,12 @@ impl ChartSpec {
             }
         }
         spec
+    }
+
+    /// The edge of a zone, no further out than the zoom window this chart shows, if it shows one.
+    pub(crate) fn inside_window(&self, epoch: i64) -> i64 {
+        self.window
+            .map_or(epoch, |(from, to)| epoch.clamp(from, to))
     }
 
     /// Returns a copy of this specification with categories and values sliced to `from..=to`.

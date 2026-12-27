@@ -30,7 +30,7 @@ pub(crate) struct TimeFrame {
     pub(super) finest_step: i64,
     /// The unit of the pane's value axis, which tooltips write after a value.
     pub(crate) unit: Option<String>,
-    pub(super) scale: NumericScale,
+    pub(in crate::layout) scale: NumericScale,
     /// How the pane writes its values: its own value axis on a time chart, the shared one in
     /// small multiples.
     pub(crate) style: NumberStyle,
@@ -285,7 +285,8 @@ pub(super) fn pane_frames(
 /// The first and last timestamp any data layer, vertical reference line, point marker, zone
 /// edge, step end or declared end of the time axis uses, a missing value included. A line holds
 /// at least two observations and a zoom window two of one layer; only a candle on its own, with
-/// nothing at another time, leaves a span of a single time.
+/// nothing at another time, leaves a span of a single time. In a zoom window a zone counts no
+/// further than the window's edges.
 fn time_span(spec: &ChartSpec, zone: TimeZone) -> (i64, i64) {
     let mut min = i64::MAX;
     let mut max = i64::MIN;
@@ -297,7 +298,8 @@ fn time_span(spec: &ChartSpec, zone: TimeZone) -> (i64, i64) {
         .flat_map(|layer| [&layer.time, &layer.from, &layer.to, &layer.step_end])
         .chain([&spec.time_axis.min, &spec.time_axis.max])
         .filter_map(Option::as_ref)
-        .filter_map(|time| time.resolve(zone).ok());
+        .filter_map(|time| time.resolve(zone).ok())
+        .map(|epoch| spec.inside_window(epoch));
     for epoch in data.chain(rules) {
         min = min.min(epoch);
         max = max.max(epoch);

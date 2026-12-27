@@ -81,6 +81,13 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Radar charts:** the values of rings that lie close together are thinned instead of overlapping.
 - **Time charts:** the seconds of a timestamp are no longer dropped, and spans of less than an hour
   have time ticks.
+- **Time charts:** a zoom window without candles no longer stops the render, and a zone that reaches
+  beyond a window keeps its own dates in tooltip and description.
+- **Time charts:** on a reversed value axis, candle bodies and zones have their full height.
+- **Time charts:** the band of a step line steps with it.
+- **Time charts:** columns on a logarithmic axis, areas or columns on an exact axis without zero and
+  an exact axis on a stack are refused instead of drawn wrongly. Details:
+  [Value axis](https://casoon.github.io/chartlet/docs/reference/specification/#value-axis).
 - **Time charts:** a malformed offset such as `+1é1` is refused instead of stopping the render.
 - **Timelines:** ticks with a time of day, the labels of close markers and the dates beside long
   phases no longer overlap or leave the canvas; what has no room is reported. An unfinished phase is
