@@ -96,6 +96,7 @@ pub(crate) fn layout(
             width - left - right,
             (height - top - 16.0).max(60.0),
         ),
+        (left - 4.0, right - 4.0),
         if compact { 10.0 } else { 14.0 },
     );
     for (index, link) in graph.links.iter().enumerate() {
@@ -130,7 +131,11 @@ pub(crate) fn layout(
             &mut elements,
             warnings,
             metrics,
-            (&graph.labels[node], &texts[node]),
+            (
+                &graph.labels[node],
+                &texts[node],
+                &label_path(sankey(spec), &graph.labels[node]),
+            ),
             (&plan, node, (left, right, width)),
         );
     }
@@ -142,13 +147,35 @@ pub(crate) fn layout(
     }
 }
 
+/// Where the specification names the node `label`: in its list of nodes, or else at the end of the
+/// first link that names it.
+fn label_path(sankey: &SankeySpec, label: &str) -> String {
+    if let Some(index) = sankey.nodes.iter().position(|node| node.label == label) {
+        return format!("/sankey/nodes/{index}/label");
+    }
+    sankey
+        .links
+        .iter()
+        .enumerate()
+        .find_map(|(index, link)| {
+            if link.from == label {
+                Some(format!("/sankey/links/{index}/from"))
+            } else if link.to == label {
+                Some(format!("/sankey/links/{index}/to"))
+            } else {
+                None
+            }
+        })
+        .expect("every node is listed or named by a link")
+}
+
 /// The name and value of a node beside it: left of the first column, right of the others. Two
 /// lines when the node is tall enough, else one; returns whether the room was too small.
 fn push_label(
     elements: &mut Vec<Element>,
     warnings: &mut Vec<ChartWarning>,
     metrics: &impl TextMetrics,
-    (label, value): (&str, &str),
+    (label, value, path): (&str, &str, &str),
     (plan, node, (left, right, width)): (&Plan, usize, (f64, f64, f64)),
 ) -> bool {
     let (x, y, h) = plan.node(node);
@@ -164,7 +191,6 @@ fn push_label(
         };
         (TextAnchor::Start, at, room.min(width))
     };
-    let path = format!("/sankey/links/{node}");
     let centre = y + h / 2.0;
     let mut text = |content: String, y: f64, class: &'static str, warnings: &mut Vec<_>| {
         elements.push(Element::Text(Text {
@@ -172,14 +198,7 @@ fn push_label(
             y,
             class,
             anchor,
-            content: fit_text(
-                &content,
-                room.max(0.0),
-                LABEL_SIZE,
-                metrics,
-                warnings,
-                &path,
-            ),
+            content: fit_text(&content, room.max(0.0), LABEL_SIZE, metrics, warnings, path),
         }));
     };
     if h >= 28.0 {

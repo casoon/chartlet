@@ -279,6 +279,22 @@ fn the_signs_of_a_delta_stand_clear_of_the_type_tags() {
 }
 
 #[test]
+fn a_long_column_label_of_a_board_ends_before_the_count() {
+    let spec = include_str!("../../examples/sprint-board.json").replace(
+        r#""Backlog""#,
+        r#""Backlog Bundesverwaltungsangelegenheiten""#,
+    );
+    let (scene, warnings) = scene(&spec);
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.path == "/kanban/columns/0/label"),
+        "{warnings:?}"
+    );
+    assert_texts_apart(&scene);
+}
+
+#[test]
 fn a_link_of_a_landscape_tree_stands_clear_of_its_node() {
     let (scene, _) = scene(
         r#"{"schemaVersion": 1, "type": "tree", "title": "Demo", "tree": {
@@ -339,4 +355,171 @@ fn the_before_panel_of_a_delta_shows_the_component_as_it_was() {
             Element::Circle(circle) if circle.tooltip.as_deref() == Some("geändert")
         )));
     }
+}
+
+#[test]
+fn flows_back_stay_on_the_canvas_of_a_sankey_diagram() {
+    for size in [
+        r#""width": 200, "height": 520"#,
+        r#""width": 320, "height": 520"#,
+        r#""width": 1200, "height": 630"#,
+        r#""width": 2400, "height": 1600"#,
+    ] {
+        let (scene, _) = scene(
+            &r#"{"schemaVersion": 1, "type": "sankey", "title": "Demo", SIZE, "sankey": {"links": [
+                {"from": "Intake", "to": "Plant", "value": 60},
+                {"from": "Plant", "to": "Users", "value": 100},
+                {"from": "Users", "to": "Plant", "value": 40, "back": true},
+                {"from": "Users", "to": "Intake", "value": 20, "back": true}
+            ]}}"#
+                .replace("SIZE", size),
+        );
+        assert_on_canvas(&scene);
+    }
+}
+
+#[test]
+fn a_shortened_sankey_label_names_the_node_in_the_specification() {
+    let spec = r#"{"schemaVersion": 1, "type": "sankey", "title": "Demo", "width": 300, "sankey": {"links": [
+        {"from": "A source with a long name", "to": "A first use with a long name", "value": 10},
+        {"from": "A source with a long name", "to": "A second use with a long name", "value": 50}
+    ]}}"#;
+    let paths = |spec: &str| -> Vec<String> {
+        let (_, warnings) = scene(spec);
+        warnings
+            .into_iter()
+            .map(|warning| format!("{} {}", warning.code, warning.path))
+            .collect()
+    };
+    let shortened = |path: &str| format!("text_truncated {path}");
+    let by_links = paths(spec);
+    for path in [
+        "/sankey/links/0/from",
+        "/sankey/links/0/to",
+        "/sankey/links/1/to",
+    ] {
+        assert!(by_links.contains(&shortened(path)), "{by_links:?}");
+    }
+    let listed = paths(&spec.replace(
+        r#""links""#,
+        r#""nodes": [{"label": "A second use with a long name"}], "links""#,
+    ));
+    assert!(
+        listed.contains(&shortened("/sankey/nodes/0/label")),
+        "{listed:?}"
+    );
+}
+
+#[test]
+fn the_legend_of_the_phases_of_a_plan_wraps() {
+    let (scene, _) = scene(
+        r#"{"schemaVersion": 1, "type": "plan", "title": "Demo", "width": 360, "height": 360, "plan": {"areas": [
+            {"id": "a", "label": "Office", "x": 0, "y": 0, "w": 4, "h": 4, "phase": "Existing building"},
+            {"id": "b", "label": "Lab", "x": 4, "y": 0, "w": 4, "h": 4, "phase": "Construction phase 1"},
+            {"id": "c", "label": "Yard", "x": 8, "y": 0, "w": 3, "h": 4, "phase": "Construction phase 2"}
+        ]}}"#,
+    );
+    assert_on_canvas(&scene);
+    assert_texts_apart(&scene);
+}
+
+#[test]
+fn a_low_value_map_grows_and_says_so() {
+    let (scene, warnings) = scene(
+        r#"{"schemaVersion": 1, "type": "valuemap", "title": "Demo", "height": 160, "locale": "de", "valuemap": {"components": [
+            {"id": "a", "label": "Shop", "visibility": 0.9, "evolution": 0.5, "movesTo": {"evolution": 0.7}},
+            {"id": "b", "label": "Hosting", "visibility": 0.1, "evolution": 0.9}
+        ]}}"#,
+    );
+    assert_on_canvas(&scene);
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| (warning.code, warning.path.as_str()) == ("canvas_too_small", "/height")),
+        "{warnings:?}"
+    );
+    let tooltips: Vec<&str> = scene
+        .elements
+        .iter()
+        .filter_map(|element| match element {
+            Element::Circle(circle) => circle.tooltip.as_deref(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        tooltips,
+        [
+            "Shop: bewegt sich zu 70\u{202f}%",
+            "Shop: Sichtbarkeit 90\u{202f}%, Entwicklung 50\u{202f}%",
+            "Hosting: Sichtbarkeit 10\u{202f}%, Entwicklung 90\u{202f}%"
+        ]
+    );
+}
+
+#[test]
+fn fragments_that_begin_together_keep_their_conditions_apart() {
+    let (scene, warnings) = scene(
+        r#"{"schemaVersion": 1, "type": "sequence", "title": "Demo", "sequence": {
+            "orientation": "landscape",
+            "participants": [{"id": "a", "label": "Client"}, {"id": "b", "label": "Server"}],
+            "messages": [
+                {"from": "a", "to": "b", "label": "request"},
+                {"from": "b", "to": "a", "label": "response", "kind": "reply"},
+                {"from": "a", "to": "b", "label": "log"},
+                {"from": "a", "to": "b", "label": "retry"}
+            ],
+            "fragments": [
+                {"kind": "alt", "label": "cache is cold", "from": 0, "to": 3,
+                 "else": [{"from": 2, "label": "cache is warm enough"}]},
+                {"kind": "loop", "label": "until ready", "from": 0, "to": 1},
+                {"kind": "opt", "label": "with tracing", "from": 2, "to": 3}
+            ]}}"#,
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_texts_apart(&scene);
+}
+
+#[test]
+fn the_mobile_variant_alone_names_its_own_size() {
+    let options = RenderOptions {
+        variant: Variant::Mobile,
+        ..RenderOptions::default()
+    };
+    let output = render_json(
+        r#"{"schemaVersion": 1, "type": "flow", "title": "Demo", "mobile": {"width": 200, "height": 160}, "flow": {
+            "nodes": [
+                {"id": "a", "label": "A long step name here"}, {"id": "b", "label": "Another long step name"},
+                {"id": "c", "label": "Third long step name"}
+            ],
+            "edges": [{"from": "a", "to": "b"}, {"from": "a", "to": "c"}]}}"#,
+        RenderFormat::Svg,
+        &options,
+    )
+    .unwrap();
+    let width = output
+        .warnings
+        .iter()
+        .find(|warning| warning.path == "/mobile/width")
+        .expect("the canvas is too narrow");
+    assert_eq!(width.code, "canvas_too_small");
+    assert!(
+        width.message.contains("raise mobile.width to"),
+        "{}",
+        width.message
+    );
+}
+
+#[test]
+fn a_column_over_its_limit_says_so_in_the_language_of_the_board() {
+    let output = render_ok(
+        r#"{"schemaVersion": 1, "type": "kanban", "title": "Demo", "locale": "de", "kanban": {"columns": [
+            {"label": "Offen", "limit": 1, "cards": [{"title": "Eins"}, {"title": "Zwei"}]},
+            {"label": "Fertig", "cards": []}
+        ]}}"#,
+    );
+    assert!(
+        output
+            .content
+            .contains("<title>Offen: über der Grenze</title>")
+    );
 }

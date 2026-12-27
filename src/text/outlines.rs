@@ -124,6 +124,14 @@ pub(crate) fn kanban_column(
     }
 }
 
+/// The tooltip of the sign on a column that holds more cards than its limit.
+pub(crate) fn kanban_over_limit(locale: Locale, column: &str) -> String {
+    match locale {
+        Locale::En => format!("{column}: over the limit"),
+        Locale::De => format!("{column}: über der Grenze"),
+    }
+}
+
 /// The word for a card that cannot move on.
 pub(crate) const fn kanban_blocked(locale: Locale) -> &'static str {
     match locale {
@@ -330,6 +338,27 @@ pub(crate) fn valuemap_moves(locale: Locale, stage: &str) -> String {
     match locale {
         Locale::En => format!("moving to {stage}"),
         Locale::De => format!("bewegt sich zu {stage}"),
+    }
+}
+
+/// The tooltip of a component's dot: where it stands.
+pub(crate) fn valuemap_tooltip(
+    locale: Locale,
+    label: &str,
+    visibility: &str,
+    evolution: &str,
+) -> String {
+    match locale {
+        Locale::En => format!("{label}: visibility {visibility}, evolution {evolution}"),
+        Locale::De => format!("{label}: Sichtbarkeit {visibility}, Entwicklung {evolution}"),
+    }
+}
+
+/// The tooltip of the hollow dot a component moves to.
+pub(crate) fn valuemap_move_tooltip(locale: Locale, label: &str, evolution: &str) -> String {
+    match locale {
+        Locale::En => format!("{label}: moves to {evolution}"),
+        Locale::De => format!("{label}: bewegt sich zu {evolution}"),
     }
 }
 

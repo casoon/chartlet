@@ -498,9 +498,9 @@ fn connection_number(id: &str) -> Option<usize> {
         .and_then(|number| number.parse().ok())
 }
 
-/// The elements of the layout of the union, drawn as one state has it, that belong to that state: components and connections
-/// the state lacks are left out, with the labels of those connections and the frames of boundaries
-/// that then hold nothing.
+/// The elements of the layout of the union, drawn as one state has it, that belong to that state:
+/// components and connections the state lacks are left out, with the labels of those connections
+/// and the frames of boundaries that then hold nothing.
 #[allow(clippy::too_many_lines)]
 fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
     // Where every connection runs, to tell whose label a chip is.

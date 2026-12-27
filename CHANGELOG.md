@@ -104,6 +104,16 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Architecture:** the panel before a change shows a replaced component with its old name, technology
   and kind instead of those of its replacement; its signs stand clear of the type tags and have
   German tooltips.
+- **Sankey diagrams:** a flow back stays on the canvas, and the warning about a shortened label
+  points to the node it concerns.
+- **Plans and value chain maps:** the legend of the phases wraps on a narrow canvas, and a value
+  chain map that is too low grows, with `canvas_too_small`, instead of losing its axis.
+- **Sequence diagrams:** in landscape, the conditions of nested fragments that begin at the same
+  message stand beside each other.
+- **Kanban boards:** a long column label ends before the count.
+- **Mobile variant:** rendered alone, its `canvas_too_small` names `/mobile/width` or
+  `/mobile/height`.
+- **German:** the tooltips of value chain maps and kanban limits are translated.
 
 ### Security
 
