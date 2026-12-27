@@ -95,7 +95,8 @@ tool. `--watch` reads the file again whenever the chart is rendered.
 ### A theme for the whole project
 
 A file named `chartlet.theme.json` in the working directory is applied by `chartlet render` as if
-`--theme chartlet.theme.json` were given, unless another theme is named. The MCP server looks for
+`--theme chartlet.theme.json` were given, unless another theme is named. `renderChart` and the
+components take only the theme in their options. The MCP server looks for
 it in `CHARTLET_MCP_ROOT`. The manifest names the theme that was applied (`"theme":
 "chartlet.theme.json"`, or the name given), so a rendered figure shows where its look came from.
 Without such a file nothing changes, and `chartlet_render` adds a note that the default look is

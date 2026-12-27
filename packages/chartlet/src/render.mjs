@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { createRenderer } from "./wasm.mjs";
 
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+// The theme file the CLI applies on its own when it lies in the working directory.
+const PROJECT_THEME = "chartlet.theme.json";
 
 let renderer;
 
@@ -167,7 +169,7 @@ function runCli(binary, input, options, extraArgs) {
   if (options.allViews) {
     args.push("--all-views");
   }
-  if (typeof options.theme === "string") {
+  if (options.theme && typeof options.theme === "string") {
     args.push("--theme", options.theme);
   }
   if (options.styles) {
@@ -186,16 +188,19 @@ function runCli(binary, input, options, extraArgs) {
     args.push("--allow-warning", code);
   }
   args.push(...extraArgs);
+  // Only the options decide the theme, as in the WebAssembly build: without one, an empty theme
+  // keeps the CLI from applying the project's own.
+  const theme = options.theme || (existsSync(PROJECT_THEME) ? {} : undefined);
   // The CLI writes the manifest to a file and reads a theme object from one; both live in a
   // directory that is removed afterwards.
   const directory =
-    options.manifest || (options.theme && typeof options.theme === "object")
+    options.manifest || typeof theme === "object"
       ? mkdtempSync(join(tmpdir(), "chartlet-"))
       : undefined;
   const manifestPath = options.manifest && join(directory, "manifest.json");
-  if (directory && typeof options.theme === "object") {
+  if (typeof theme === "object") {
     const themePath = join(directory, "theme.json");
-    writeFileSync(themePath, JSON.stringify(options.theme));
+    writeFileSync(themePath, JSON.stringify(theme));
     args.push("--theme", themePath);
   }
   if (manifestPath) {
@@ -212,6 +217,10 @@ function runCli(binary, input, options, extraArgs) {
     });
     if (manifestPath && result.status === 0) {
       manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      if (typeof theme === "object") {
+        // The path of the temporary file above, not a name anyone gave.
+        delete manifest.theme;
+      }
     }
   } finally {
     if (directory) {

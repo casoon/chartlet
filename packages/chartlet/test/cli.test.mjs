@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -54,12 +56,40 @@ test("reads stdin and reports warnings and help as the Rust CLI does", () => {
       { label: "B", value: 2 },
     ],
   });
-  for (const args of [[], ["--advice"], ["--strict"], ["--diagnostics", "json", "--advice"]]) {
+  for (const args of [[], ["--advice"], ["--strict"], ["--strict", "--advice"], ["--diagnostics", "json", "--advice"]]) {
     assert.deepEqual(run(node, ["render", "-", ...args], spec), run(rust, ["render", "-", ...args], spec), args.join(" "));
   }
   for (const input of ['{"schemaVersion":1}', "{oops"]) {
     assert.deepEqual(run(node, ["render", "-"], input), run(rust, ["render", "-"], input), input);
   }
+});
+
+test("writes the manifest the Rust CLI writes, with the theme", () => {
+  const directory = mkdtempSync(join(tmpdir(), "chartlet-cli-"));
+  const path = join(directory, "manifest.json");
+  try {
+    for (const args of [
+      ["examples/monthly-revenue.json"],
+      ["examples/monthly-revenue.json", "--theme", "dark"],
+      ["examples/monthly-revenue.json", "--theme", "examples/themes/brand.json"],
+      ["examples/shop-views.json", "--format", "html", "--all-views"],
+    ]) {
+      const [ours, theirs] = [node, rust].map((command) => {
+        assert.equal(run(command, ["render", ...args, "--manifest", path]).status, 0);
+        return readFileSync(path, "utf8");
+      });
+      assert.equal(ours, theirs, args.join(" "));
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a reader that closes the pipe early is no error", () => {
+  const command = '"$0" "$1" stylesheet | head -c 10';
+  const result = spawnSync("sh", ["-c", command, process.execPath, ...node], { cwd: repository, encoding: "utf8" });
+  assert.equal(result.stdout.length, 10);
+  assert.equal(result.stderr, "");
 });
 
 test("points to the Rust CLI for what needs it", () => {

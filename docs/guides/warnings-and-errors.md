@@ -30,7 +30,7 @@ remedies. Advice is off by default, and a response that did not ask for it is un
 | Where | How |
 | --- | --- |
 | CLI | `chartlet render spec.json --diagnostics json --advice` adds `help` to the JSON report; `--advice` alone prints `help[...]` lines after the warnings |
-| JavaScript (WebAssembly) | `renderChartDetailed(spec, { advice: true })` adds `help` to a successful response |
+| JavaScript (WebAssembly) | `renderChartDetailed(spec, { advice: true })` adds `help` to the response, also when `strict` rejects the warnings |
 | MCP | `chartlet_validate_spec` with `advice: true` |
 | Rust | `chartlet::advise_json(spec, &options)` |
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -134,6 +135,26 @@ test("carries both variants in the HTML profile", () => {
   assert.match(result.content, /id="revenue"/);
   assert.match(result.content, /id="revenue-m"/);
   assert.equal(result.content.match(/<table>/g).length, 1);
+});
+
+test("a project theme in the working directory is the CLI's own and changes no render of either kind", () => {
+  const directory = mkdtempSync(join(tmpdir(), "chartlet-theme-"));
+  const before = process.cwd();
+  try {
+    writeFileSync(join(directory, "chartlet.theme.json"), '{"theme":"dark"}');
+    process.chdir(directory);
+    for (const options of [{}, { theme: "light" }, { theme: { tokens: { accent: "#ff5a5f" } } }]) {
+      const asked = { ...options, format: "svg", manifest: true };
+      const wasm = renderChart(spec, asked);
+      const cli = renderChart(spec, { ...asked, binary });
+      assert.equal(cli.content, wasm.content);
+      assert.deepEqual(cli.manifest, wasm.manifest);
+      assert.doesNotMatch(cli.content, /chartlet-theme-dark/);
+    }
+  } finally {
+    process.chdir(before);
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 for (const [renderer, chartletBin] of [

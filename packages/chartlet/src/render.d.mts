@@ -77,8 +77,8 @@ export interface RenderChartOptions {
    */
   hooks?: boolean;
   /**
-   * With `renderChartDetailed` and the bundled WebAssembly build: add `help` to a successful
-   * response, the structured help for layout warnings. Off by default, and then the response is
+   * With `renderChartDetailed` and the bundled WebAssembly build: add `help` to the response,
+   * the structured help for layout warnings, also when `strict` rejects them. Off by default, and then the response is
    * unchanged. The compiler renders the specification again to check every correction it offers.
    */
   advice?: boolean;
@@ -114,6 +114,8 @@ export interface ChartManifest {
   views?: string[];
   /** The key of the perspective an architecture diagram showed; absent without one. */
   perspective?: string;
+  /** The bundled theme named in `options.theme`; absent without one and for a theme object. */
+  theme?: string;
   warnings: ChartManifestWarning[];
 }
 
@@ -249,6 +251,8 @@ export interface RenderChartDetailedFailure {
   ok: false;
   error: ChartDiagnostic;
   warnings: ChartDiagnostic[];
+  /** Present when `options.advice` is set and `strict` rejected a warning that has help. */
+  help?: ChartHelp[];
 }
 
 export type RenderChartDetailedResult = RenderChartDetailedSuccess | RenderChartDetailedFailure;

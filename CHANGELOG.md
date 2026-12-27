@@ -55,6 +55,13 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
   `typography` in the specification.
 - **Docs:** size, budget and render times are measured for 0.28, and the support matrix lists
   Markdown and all nine MCP tools.
+- **npm:** with `binary` or `CHARTLET_BIN`, `renderChart` no longer applies a `chartlet.theme.json`
+  from the working directory, so that both renderers give the same output.
+- **npm:** the manifest names the bundled theme that was applied, and the `chartlet` command writes it
+  byte for byte like the Rust CLI.
+- **npm:** `--strict --advice`, and `strict` with `advice` in `renderChartDetailed`, report the help
+  for the warnings they reject.
+- **npm:** `chartlet stylesheet | head` ends quietly instead of with an `EPIPE` error.
 
 ### Security
 
