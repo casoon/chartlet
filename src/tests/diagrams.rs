@@ -794,3 +794,56 @@ fn the_mobile_variant_wraps_names_and_second_lines_before_it_shortens_them() {
         output.warnings
     );
 }
+
+#[test]
+fn the_table_of_a_sankey_diagram_gives_no_share_above_the_whole() {
+    let table = |json: &str| {
+        crate::text_alternative(&crate::ChartSpec::from_json(json).unwrap())
+            .unwrap()
+            .table
+    };
+    // With a flow back the same water passes a link twice, so no link has a share.
+    let back = SANKEY.replace(
+        r#"{"from": "Mid", "to": "Y", "value": 15}"#,
+        r#"{"from": "Mid", "to": "Y", "value": 15}, {"from": "Y", "to": "A", "value": 5, "back": true}"#,
+    );
+    assert_eq!(table(&back).columns, ["from", "to", "Value"]);
+    assert!(table(&back).rows.iter().all(|row| row.len() == 3));
+    // A node that gives more than it takes adds the difference to what enters: 30 + 10 + 60.
+    let source = SANKEY.replace(
+        r#"{"from": "Mid", "to": "X", "value": 25}"#,
+        r#"{"from": "Mid", "to": "X", "value": 85}"#,
+    );
+    let table = table(&source);
+    assert_eq!(table.columns, ["from", "to", "Value", "Share"]);
+    assert_eq!(table.rows[0], ["Mid", "X", "85", "85.0%"]);
+}
+
+#[test]
+fn a_very_narrow_sankey_diagram_keeps_its_columns_apart() {
+    let narrow = r#"{"schemaVersion": 1, "type": "sankey", "title": "F", "width": 200, "height": 300,
+        "sankey": {"links": [
+            {"from": "Intake", "to": "Treatment", "value": 10},
+            {"from": "Treatment", "to": "Households", "value": 10},
+            {"from": "Households", "to": "Wastewater", "value": 10},
+            {"from": "Wastewater", "to": "Clarifier", "value": 10},
+            {"from": "Clarifier", "to": "River", "value": 10}]}}"#;
+    let output = render_ok(narrow);
+    let codes: Vec<&str> = output.warnings.iter().map(|warning| warning.code).collect();
+    assert!(codes.contains(&"canvas_too_small"), "{codes:?}");
+    assert!(codes.contains(&"value_labels_omitted"), "{codes:?}");
+    // The labels between the columns are left out instead of shortened to dots over the nodes.
+    let svg = output.content;
+    assert_eq!(svg.matches("class=\"chartlet-sk-label\"").count(), 2);
+    let mut nodes: Vec<f64> = svg
+        .split("<rect x=\"")
+        .skip(1)
+        .filter(|rect| rect.contains("chartlet-sk-node"))
+        .map(|rect| rect[..rect.find('"').unwrap()].parse().unwrap())
+        .collect();
+    nodes.sort_by(f64::total_cmp);
+    assert!(
+        nodes.windows(2).all(|pair| pair[1] - pair[0] >= 25.9),
+        "{nodes:?}"
+    );
+}

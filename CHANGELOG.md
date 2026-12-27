@@ -32,6 +32,8 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
   in a stack with `valueAxis.step` is refused instead of stopping the render.
 - **Bars, waterfalls:** the value label of a bar that reaches down to the category labels stands
   above the bar instead of on top of them; the same goes for the total of a negative stack.
+- **Bars:** bars colored by group follow `valueAxis.reverse`, and a reversed axis of horizontal bars
+  has its numbers.
 - **Stacked bars, waterfalls:** totals that cancel out read `0` instead of a tiny remainder.
 - **Stacked bars:** shares of a percent stack are written with at most one decimal and follow
   `valueAxis.decimals`.
@@ -83,6 +85,7 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Radar charts:** the values of rings that lie close together are thinned instead of overlapping.
 - **Time charts:** the seconds of a timestamp are no longer dropped, and spans of less than an hour
   have time ticks.
+- **Sparklines:** the first and the last column are drawn whole.
 - **Time charts:** a zoom window without candles no longer stops the render, and a zone that reaches
   beyond a window keeps its own dates in tooltip and description.
 - **Time charts:** on a reversed value axis, candle bodies and zones have their full height.
@@ -108,6 +111,14 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
   German tooltips.
 - **Sankey diagrams:** a flow back stays on the canvas, and the warning about a shortened label
   points to the node it concerns.
+- **Architecture:** in the editorial look, a comparison no longer keeps the technology of connections
+  that a panel does not show.
+- **Sankey diagrams:** the table never gives a share above 100%: with flows back it has no shares,
+  and a node that gives more than it takes adds to the total. Very narrow diagrams grow and leave
+  out labels without room instead of drawing them over the nodes.
+- **Venn diagrams:** long labels no longer run into the circles, their names or the title; where
+  labels beside the diagram would leave the circles tiny, a key below it names the regions.
+- **Plans:** the labels stay on the canvas when most areas lie on one side.
 - **Plans and value chain maps:** the legend of the phases wraps on a narrow canvas, and a value
   chain map that is too low grows, with `canvas_too_small`, instead of losing its axis.
 - **Sequence diagrams:** in landscape, the conditions of nested fragments that begin at the same

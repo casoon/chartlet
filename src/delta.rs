@@ -498,13 +498,28 @@ fn connection_number(id: &str) -> Option<usize> {
         .and_then(|number| number.parse().ok())
 }
 
+/// A straight piece of a connection.
+type Segment = [(f64, f64); 2];
+
+/// How far `at` is from the straight line between two points.
+fn distance_to_line(at: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = dx * dx + dy * dy;
+    let along = if length > 0.0 {
+        (((at.0 - from.0) * dx + (at.1 - from.1) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (from.0 + along * dx - at.0).hypot(from.1 + along * dy - at.1)
+}
+
 /// The elements of the layout of the union, drawn as one state has it, that belong to that state:
 /// components and connections the state lacks are left out, with the labels of those connections
 /// and the frames of boundaries that then hold nothing.
 #[allow(clippy::too_many_lines)]
 fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
     // Where every connection runs, to tell whose label a chip is.
-    let mut routes: Vec<(usize, Vec<(f64, f64)>)> = Vec::new();
+    let mut routes: Vec<(usize, Vec<Segment>)> = Vec::new();
     let mut open = false;
     for element in &union.elements {
         match element {
@@ -516,8 +531,8 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
             }
             Element::GroupEnd => open = false,
             Element::Polyline(polyline) if open && polyline.class.contains("flow-edge") => {
-                if let Some((_, points)) = routes.last_mut() {
-                    points.extend(polyline.points.iter().copied());
+                if let Some((_, lines)) = routes.last_mut() {
+                    lines.extend(polyline.points.windows(2).map(|line| [line[0], line[1]]));
                 }
             }
             _ => {}
@@ -526,10 +541,10 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
     let nearest = |at: (f64, f64)| {
         routes
             .iter()
-            .map(|(number, points)| {
-                let distance = points
+            .map(|(number, lines)| {
+                let distance = lines
                     .iter()
-                    .map(|point| (point.0 - at.0).hypot(point.1 - at.1))
+                    .map(|line| distance_to_line(at, line[0], line[1]))
                     .fold(f64::INFINITY, f64::min);
                 (distance, *number)
             })
@@ -608,7 +623,12 @@ fn panel(delta: &Delta, union: &Scene, after: bool) -> Vec<Element> {
                     output.push(element.clone());
                 }
             }
-            Element::Text(text) if text.class == "chartlet-diagram-chip-text" => {
+            Element::Text(text)
+                if matches!(
+                    text.class,
+                    "chartlet-diagram-chip-text" | "chartlet-diagram-tech"
+                ) =>
+            {
                 chip_text = true;
                 if !chip_skip {
                     output.push(element.clone());

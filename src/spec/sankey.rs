@@ -153,24 +153,23 @@ impl SankeyGraph {
         into.max(out)
     }
 
-    /// What enters the diagram: the forward outflow of the nodes without forward incoming links.
+    /// What enters the diagram: what leaves a node that only flows back lead to, and what leaves
+    /// any other beyond what flows into it. No link of a diagram without flows back carries more.
     pub(crate) fn total(&self) -> f64 {
-        let forward = || {
+        let fed = |node: usize| {
             self.links
                 .iter()
                 .zip(&self.back)
-                .filter(|(_, back)| !**back)
-                .map(|(link, _)| link)
+                .any(|(link, back)| !back && link.1 == node)
         };
-        (0..self.labels.len())
-            .filter(|node| forward().all(|link| link.1 != *node))
-            .map(|node| {
-                forward()
-                    .filter(|link| link.0 == node)
-                    .map(|link| link.2)
-                    .sum::<f64>()
-            })
-            .sum()
+        crate::sums::sum((0..self.labels.len()).map(|node| {
+            let (into, out) = self.flows(node);
+            if fed(node) {
+                (out - into).max(0.0)
+            } else {
+                out
+            }
+        }))
     }
 }
 

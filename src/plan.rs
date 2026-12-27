@@ -25,6 +25,8 @@ const WALL: f64 = 14.0;
 const COLUMN: f64 = 170.0;
 const COLUMN_GAP: f64 = 22.0;
 const LINE: f64 = 15.0;
+/// The height a label takes in its column: its two lines and the room to the next.
+const LABEL_ROW: f64 = LINE + 17.0;
 const LEGEND_ROW: f64 = 22.0;
 const MIN_UNIT: f64 = 8.0;
 const MAX_UNIT: f64 = 44.0;
@@ -55,6 +57,31 @@ fn drawing_order(plan: &PlanSpec) -> Vec<usize> {
             .then(a.cmp(&b))
     });
     order
+}
+
+/// The point of the grid a label points to: the middle of a room, and the front corner of open
+/// ground, which other areas may cover in the middle.
+fn label_anchor(area: &AreaSpec) -> (f64, f64) {
+    if area.kind == AreaKind::Outdoor {
+        (
+            area.x + area.w - 0.5_f64.min(area.w / 2.0),
+            area.y + area.h - 0.5_f64.min(area.h / 2.0),
+        )
+    } else {
+        (area.x + area.w / 2.0, area.y + area.h / 2.0)
+    }
+}
+
+/// Moves the baselines of a column of labels, from the top down, apart and between two bounds.
+fn spread(baselines: &mut [f64], mut least: f64, mut most: f64) {
+    for baseline in baselines.iter_mut() {
+        *baseline = baseline.max(least);
+        least = *baseline + LABEL_ROW;
+    }
+    for baseline in baselines.iter_mut().rev() {
+        *baseline = baseline.min(most);
+        most = *baseline - LABEL_ROW;
+    }
 }
 
 /// The line under a label: the kind, the size and the phase.
@@ -127,6 +154,7 @@ pub(crate) fn layout(
             )
         })
         .collect();
+    let mut legend_right = 0.0_f64;
     let (mut x, mut row) = (0.0, 0);
     let mut legend: Vec<(f64, usize)> = Vec::with_capacity(phases.len());
     for name in &phase_names {
@@ -136,6 +164,7 @@ pub(crate) fn layout(
             row += 1;
         }
         legend.push((x, row));
+        legend_right = legend_right.max(margin + x + entry);
         x += entry + 24.0;
     }
     let legend_height = if phases.is_empty() {
@@ -158,19 +187,25 @@ pub(crate) fn layout(
     let drawn_width = (grid_x + grid_y) * unit;
     let drawn_height = (grid_x + grid_y) * unit / 2.0 + tallest;
     let page_width = width.max(2.0 * (margin + column + column_gap) + drawn_width);
-    // The plan takes the height it needs, and the columns hold their labels in rows of two lines.
-    let page_height = (top + drawn_height + BOTTOM + legend_height + key_height).max(
-        top + (2.0 * LINE + 6.0) * count(plan.areas.len()) / 2.0 * f64::from(u8::from(!compact))
-            + BOTTOM
-            + legend_height,
-    );
-    let body_height = page_height - top - BOTTOM - legend_height - key_height;
     // The point `(0, 0)` of the grid on the page: the back corner, so that the left corner lies
     // `grid_y` units to the left of it.
-    let origin = (
-        page_width / 2.0 + (grid_y - grid_x) * unit / 2.0,
-        top + tallest + (body_height - drawn_height) / 2.0,
-    );
+    let origin_x = page_width / 2.0 + (grid_y - grid_x) * unit / 2.0;
+    // The label of an area left of the middle stands in the left column, others in the right one.
+    let on_right = |area: &AreaSpec| {
+        let (x, y) = label_anchor(area);
+        origin_x + project(unit, x, y, 0.0).0 >= page_width / 2.0
+    };
+    let right_side = plan.areas.iter().filter(|area| on_right(area)).count();
+    let rows = if compact {
+        0
+    } else {
+        right_side.max(plan.areas.len() - right_side)
+    };
+    // The plan takes the height it needs, and the columns hold their labels in rows of two lines.
+    let page_height = (top + drawn_height + BOTTOM + legend_height + key_height)
+        .max(top + LABEL_ROW * count(rows) + BOTTOM + legend_height);
+    let body_height = page_height - top - BOTTOM - legend_height - key_height;
+    let origin = (origin_x, top + tallest + (body_height - drawn_height) / 2.0);
     let at = |(x, y): (f64, f64)| (origin.0 + x, origin.1 + y);
     let mut elements = Vec::new();
     push_title(
@@ -289,16 +324,7 @@ pub(crate) fn layout(
                 None,
             ));
         }
-        // A label points to the middle of a room, and to the front corner of open ground, which
-        // other areas may cover in the middle.
-        let (anchor_x, anchor_y) = if walled {
-            (area.x + area.w / 2.0, area.y + area.h / 2.0)
-        } else {
-            (
-                area.x + area.w - 0.5_f64.min(area.w / 2.0),
-                area.y + area.h - 0.5_f64.min(area.h / 2.0),
-            )
-        };
+        let (anchor_x, anchor_y) = label_anchor(area);
         let middle = at(project(
             unit,
             anchor_x,
@@ -318,12 +344,11 @@ pub(crate) fn layout(
         boxes[index] = (left, upper - tallest + WALL, right, lower);
         elements.push(Element::GroupEnd);
     }
-    // The labels: those of areas left of the middle stand in the left column, the others in the
-    // right one, each as high as its area lets it and lower where one above would be covered.
-    let middle_x = page_width / 2.0;
+    // The labels: each as high as its area lets it, lower where one above would be covered and
+    // higher where the column would run off the page.
     let mut sides: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
     for &index in &order {
-        sides[usize::from(anchors[index].0 >= middle_x)].push(index);
+        sides[usize::from(on_right(&plan.areas[index]))].push(index);
     }
     if compact {
         let first = page_height - BOTTOM - legend_height - key_height + 18.0;
@@ -374,8 +399,22 @@ pub(crate) fn layout(
         } else {
             (page_width - margin - column, TextAnchor::Start)
         };
-        let mut floor = top;
-        for &index in members.iter() {
+        // The legend stands below the left column, and below the right one where it is that wide.
+        let below = if side == 0 || legend_right + 8.0 > text_x {
+            legend_height
+        } else {
+            0.0
+        };
+        let mut baselines: Vec<f64> = members
+            .iter()
+            .map(|&index| anchors[index].1 + 4.0)
+            .collect();
+        spread(
+            &mut baselines,
+            top + 11.0,
+            page_height - BOTTOM - below - LINE - 1.0,
+        );
+        for (&index, first) in members.iter().zip(baselines) {
             let area = &plan.areas[index];
             let label = fit_text(
                 &area.label,
@@ -393,8 +432,6 @@ pub(crate) fn layout(
                 warnings,
                 &format!("/plan/areas/{index}/kind"),
             );
-            let first = (anchors[index].1 + 4.0).max(floor + 11.0);
-            floor = first + LINE + 6.0;
             // The leader ends beside the label, on the side of the plan.
             let tip = (
                 if side == 0 {

@@ -213,7 +213,7 @@ pub(super) fn layout_time(
 /// Lays out small multiples: a grid of small time plots that share the value scale and the time
 /// span, so that the panels can be compared by position alone.
 /// A sparkline: the one pane across the whole canvas, inset by the dot at the end of each line, or
-/// by half a candle where that is wider, so the outermost candles stay whole.
+/// by half a candle or column where that is wider, so the outermost ones stay whole.
 fn layout_sparkline(
     spec: &ChartSpec,
     warnings: &mut Vec<ChartWarning>,
@@ -233,8 +233,9 @@ fn layout_sparkline(
     let mut frames = pane_frames(spec, zone, plot(inset), &title_room, warnings);
     // Half a body and half its outline.
     let candle = crate::ohlc::half_body(spec, 0, &frames[0]) + 1.0;
-    if candle > inset {
-        frames = pane_frames(spec, zone, plot(candle), &title_room, warnings);
+    let widest = candle.max(marks::half_column(spec, &frames[0]));
+    if widest > inset {
+        frames = pane_frames(spec, zone, plot(widest), &title_room, warnings);
     }
     let mut elements = Vec::new();
     for (pane_index, frame) in frames.iter().enumerate() {

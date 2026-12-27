@@ -190,9 +190,11 @@ fn plot_area(
     (plot, title, head)
 }
 
+/// `reverse` runs the value axis the other way, as bars colored by group may have it.
 pub(super) fn layout(
     spec: &ChartSpec,
     dataset: &Dataset,
+    reverse: bool,
     warnings: &mut Vec<ChartWarning>,
     metrics: &impl TextMetrics,
 ) -> Scene {
@@ -206,10 +208,9 @@ pub(super) fn layout(
         .map(|segment| segment.end)
         .chain(percent.then_some(1.0));
     // The value axis as declared, a step included; validation keeps stacks off exact and
-    // logarithmic axes. Stacks always grow from zero outward as drawn, so the axis is not
-    // reversed, as before.
+    // logarithmic axes.
     let axis = ValueAxisSpec {
-        reverse: false,
+        reverse,
         ..spec.value_axis.clone()
     };
     let scale = NumericScale::for_axis(ends.chain(reference::values(spec)), true, &axis);

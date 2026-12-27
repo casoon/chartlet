@@ -1758,3 +1758,62 @@ fn the_category_labels_of_narrow_horizontal_bars_leave_the_plot_its_width() {
         "{ticks:?}"
     );
 }
+
+#[test]
+fn bars_colored_by_group_follow_a_reversed_axis() {
+    let spec = |orientation: &str| {
+        format!(
+            r#"{{"schemaVersion": 1, "type": "bar", "title": "B", "width": 480, "height": 300,
+                "orientation": "{orientation}", "valueAxis": {{"reverse": true}}, "data": [
+                {{"label": "A", "value": 10, "group": "x"}},
+                {{"label": "B", "value": -5, "group": "y"}}]}}"#
+        )
+    };
+    // The bars carry the tooltip of their value; the swatches of the legend have none.
+    let bar = |svg: &str, value: &str, name: &str| -> f64 {
+        let end = svg.find(&format!(": {value}</title>")).unwrap();
+        let rect = &svg[svg[..end].rfind("<rect").unwrap()..end];
+        let from = rect.find(&format!(" {name}=\"")).unwrap() + name.len() + 3;
+        rect[from..].split('"').next().unwrap().parse().unwrap()
+    };
+    let svg = render_ok(&spec("vertical")).content;
+    assert!(bar(&svg, "10", "y") > bar(&svg, "−5", "y"), "{svg}");
+    let svg = render_ok(&spec("horizontal")).content;
+    assert!(bar(&svg, "10", "x") < bar(&svg, "−5", "x"), "{svg}");
+    // Every tick of the horizontal axis has its number.
+    for tick in ["10", "5", "0", "−5"] {
+        assert!(
+            svg.contains(&format!("class=\"chartlet-tick\">{tick}</text>")),
+            "{tick}: {svg}"
+        );
+    }
+}
+
+#[test]
+fn the_outer_columns_of_a_sparkline_stay_whole() {
+    let svg = render_ok(
+        r#"{"schemaVersion": 1, "type": "time", "title": "S", "sparkline": true, "width": 200,
+            "height": 50, "timeAxis": {"timezone": "UTC"}, "panes": [{"layers": [{"mark": "column", "points": [
+            {"time": "2026-03-01", "value": 5}, {"time": "2026-03-02", "value": 3},
+            {"time": "2026-03-03", "value": 6}]}]}]}"#,
+    )
+    .content;
+    let columns: Vec<(f64, f64)> = svg
+        .split("<rect x=\"")
+        .skip(1)
+        .map(|rect| {
+            let width = &rect[rect.find("width=\"").unwrap() + 7..];
+            (
+                rect[..rect.find('"').unwrap()].parse().unwrap(),
+                width[..width.find('"').unwrap()].parse().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(columns.len(), 3, "{svg}");
+    assert!(
+        columns
+            .iter()
+            .all(|(x, width)| *x >= 0.0 && x + width <= 200.0),
+        "{columns:?}"
+    );
+}
