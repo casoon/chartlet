@@ -71,6 +71,8 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **CLI:** `chartlet mdbook` keeps a chart whole when its description has a blank line, which ended
   the HTML block in the middle of the figure.
 - **Charts:** small multiples of bars draw the `title` of a panel's `valueAxis` instead of dropping it.
+- **Charts:** narrow small multiples of bars leave out the values or widen the canvas, with a
+  warning, instead of drawing the bars backwards; the axis title of a dendrogram stays on the canvas.
 - **Line charts:** the first and the last category label stay on the canvas, and labels wrap onto a second
   line before they are shortened.
 - **Line charts:** values that differ only in their last digit are drawn instead of producing
