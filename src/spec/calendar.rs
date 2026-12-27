@@ -3,11 +3,14 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ChartSpec,
+    ChartSpec, Locale,
     stripes::{Diverging, validate_diverging},
     validate_number,
 };
-use crate::error::{ChartError, ChartWarning};
+use crate::{
+    error::{ChartError, ChartWarning},
+    time::{TimeZone, format_date, parse_iso},
+};
 
 /// How a calendar arranges the days of its year.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -45,6 +48,15 @@ pub struct CalendarSpec {
     pub min: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
+}
+
+impl CalendarDay {
+    /// The day as the generated texts write it, in the form of the locale.
+    pub(crate) fn date_text(&self, locale: Locale) -> String {
+        let zone = TimeZone::utc();
+        let epoch = parse_iso(&self.date, zone).expect("validated calendars hold ISO dates");
+        format_date(epoch, zone.with_locale(locale))
+    }
 }
 
 impl CalendarSpec {
@@ -137,6 +149,6 @@ pub(crate) fn calendar_date(text: &str) -> Option<(i64, u32, u32)> {
     if text.len() != 10 {
         return None;
     }
-    let epoch = crate::time::parse_iso(text, crate::time::TimeZone::utc())?;
+    let epoch = parse_iso(text, TimeZone::utc())?;
     Some(crate::time::civil_from_days(epoch.div_euclid(86_400)))
 }

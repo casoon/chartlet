@@ -13,7 +13,7 @@ use crate::{
     scene::{Element, Rect, Scene, Text, TextAnchor},
     spec::{CalendarLayout, CalendarSpec, ChartSpec, Diverging, NumberStyle, calendar_date},
     text::{self, Words},
-    time::{civil_from_days, days_from_civil, days_in_month},
+    time::{TimeZone, days_from_civil, days_in_month, format_date},
 };
 
 /// Left of the grid, for the month or weekday names.
@@ -92,15 +92,17 @@ pub(crate) fn layout(
         start: days_from_civil(year, 1, 1),
         style: spec.number_style(),
         words: spec.locale.words(),
+        zone: TimeZone::utc().with_locale(spec.locale),
     };
     let labels = match calendar.layout {
         CalendarLayout::Months => cells.push_months(&mut elements),
         CalendarLayout::Weeks => cells.push_weeks(&mut elements, length),
     };
     elements.extend(labels.into_iter().map(Element::Text));
+    let key_width = diverging::key_width(width - 2.0 * MARGIN);
     diverging::push_key(
         &mut elements,
-        cells.grid.left + cells.grid.width - diverging::key_width(),
+        (width - MARGIN - key_width, key_width),
         height - KEY_SPACE + 12.0,
         &cells.scale,
         cells.style,
@@ -124,6 +126,8 @@ struct Cells {
     start: i64,
     style: NumberStyle,
     words: &'static Words,
+    /// UTC, with the locale the days are written in.
+    zone: TimeZone,
 }
 
 impl Cells {
@@ -131,8 +135,7 @@ impl Cells {
     fn push(&self, elements: &mut Vec<Element>, at: (i64, i64), size: (i64, i64), day: i64) {
         let size_x = self.grid.width / small(size.0);
         let size_y = self.grid.height / small(size.1);
-        let (_, month, day_of_month) = civil_from_days(self.start + day);
-        let date = format!("{:04}-{month:02}-{day_of_month:02}", self.year);
+        let date = format_date((self.start + day) * 86_400, self.zone);
         let value = self.values.get(&day).copied();
         elements.push(Element::Rect(Rect {
             x: self.grid.left + size_x * small(at.0) + GAP / 2.0,
@@ -252,10 +255,10 @@ pub(crate) fn description(spec: &ChartSpec) -> String {
     let show = |value| format_value(value, spec.number_style());
     let words = spec.locale.words();
     let (values, length) = values_by_day(calendar);
-    let days: Vec<(&str, f64)> = calendar
+    let days: Vec<(String, f64)> = calendar
         .sorted_days()
         .into_iter()
-        .filter_map(|day| day.value.map(|value| (day.date.as_str(), value)))
+        .filter_map(|day| day.value.map(|value| (day.date_text(spec.locale), value)))
         .collect();
     let lowest = days
         .iter()

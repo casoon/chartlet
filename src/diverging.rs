@@ -35,28 +35,29 @@ use crate::layout::{LABEL_SIZE, format_value};
 use crate::scene::{Element, Rect, Text, TextAnchor};
 use crate::spec::NumberStyle;
 
-/// Width of one swatch of the color key.
+/// Width of one swatch of the color key where the canvas has room for it.
 const KEY_SWATCH: f64 = 14.0;
 
-/// Width of the whole color key.
-pub(crate) fn key_width() -> f64 {
-    KEY_SWATCH * crate::layout::count(CLASSES.len())
+/// Width of the whole color key in a room of the given width.
+pub(crate) fn key_width(room: f64) -> f64 {
+    (KEY_SWATCH * crate::layout::count(CLASSES.len())).min(room)
 }
 
 /// A color key: one swatch per step, labelled with the outer ends and the reference below. The
 /// outer labels read as "at most" and "at least", since values beyond them take the end steps.
 pub(crate) fn push_key(
     elements: &mut Vec<Element>,
-    left: f64,
+    (left, width): (f64, f64),
     top: f64,
     scale: &Diverging,
     style: NumberStyle,
 ) {
+    let swatch = width / crate::layout::count(CLASSES.len());
     for (index, class) in CLASSES.iter().enumerate() {
         elements.push(Element::Rect(Rect {
-            x: left + KEY_SWATCH * crate::layout::count(index),
+            x: left + swatch * crate::layout::count(index),
             y: top,
-            width: KEY_SWATCH,
+            width: swatch,
             height: 10.0,
             class,
             series_index: None,
@@ -67,12 +68,8 @@ pub(crate) fn push_key(
     let baseline = top + 10.0 + LABEL_SIZE + 4.0;
     for (x, anchor, value) in [
         (left, TextAnchor::Start, scale.min),
-        (
-            left + key_width() / 2.0,
-            TextAnchor::Middle,
-            scale.reference,
-        ),
-        (left + key_width(), TextAnchor::End, scale.max),
+        (left + width / 2.0, TextAnchor::Middle, scale.reference),
+        (left + width, TextAnchor::End, scale.max),
     ] {
         elements.push(Element::Text(Text {
             x,

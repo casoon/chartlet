@@ -424,7 +424,7 @@ fn month_ticks_of_a_narrow_timeline_keep_apart() {
     spec["width"] = 480.into();
     spec.as_object_mut().expect("an object").remove("mobile");
     let ticks = placed_texts(&render_ok(&spec.to_string()).content, "chartlet-tick");
-    assert!(!ticks.is_empty());
+    assert_eq!(ticks[0].2, "2027-04");
     assert!(
         ticks.windows(2).all(|pair| pair[1].0 - pair[0].0 > 48.0),
         "{ticks:?}"

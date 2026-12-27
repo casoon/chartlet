@@ -92,6 +92,8 @@ are in the [documentation](https://casoon.github.io/chartlet/docs/).
 - **Timelines:** ticks with a time of day, the labels of close markers and the dates beside long
   phases no longer overlap or leave the canvas; what has no room is reported. An unfinished phase is
   never "100% done".
+- **Calendars:** with `locale: "de"`, tooltips, description and table write `01.03.2024`; the
+  color key fits a narrow canvas.
 - **Schema:** `time` accepts a month such as `"2026-03"`, as the CLI does.
 
 ### Security

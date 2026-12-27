@@ -118,7 +118,7 @@ impl ChartSpec {
             .expect("validated calendar charts carry a calendar block");
         let days = calendar.sorted_days();
         Dataset {
-            categories: days.iter().map(|day| day.date.clone()).collect(),
+            categories: days.iter().map(|day| day.date_text(self.locale)).collect(),
             series: vec![Series {
                 name: None,
                 values: days.iter().map(|day| day.value).collect(),

@@ -53,13 +53,13 @@ fn german_calendar_names_months_and_weekdays_in_german() {
         assert!(months.contains(&format!(">{month}</text>")), "{month}");
     }
     assert!(!months.contains(">Mar</text>"));
-    assert!(months.contains("<title>2024-01-01: \u{2212}2,5</title>"));
-    assert!(months.contains("<title>2024-12-31: kein Wert</title>"));
+    assert!(months.contains("<title>01.01.2024: \u{2212}2,5</title>"));
+    assert!(months.contains("<title>31.12.2024: kein Wert</title>"));
     assert!(months.contains(
         "Kalender 2024 mit einer Zeile pro Monat, auf einer divergierenden Farbskala um "
     ));
     assert!(months.contains(
-        "2 von 366 Tagen haben einen Wert. Niedrigster Wert: \u{2212}2,5 (2024-01-01). Höchster Wert: 4 (2024-02-29)."
+        "2 von 366 Tagen haben einen Wert. Niedrigster Wert: \u{2212}2,5 (01.01.2024). Höchster Wert: 4 (29.02.2024)."
     ));
     assert!(months.contains("<th scope=\"col\">Datum</th>"));
     let weeks = render_ok(&german(&calendar("weeks", DAYS), "calendar")).content;
